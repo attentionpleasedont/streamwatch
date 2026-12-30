@@ -143,6 +143,8 @@ input#exag{width:170px;accent-color:var(--water)}
 #chart{position:relative;touch-action:pan-y;user-select:none}
 #chart svg{display:block;width:100%;height:auto;overflow:visible}
 #chart text{font-family:var(--num);font-size:11px;fill:var(--muted)}
+.xw{animation:xw 2.6s linear infinite}
+@keyframes xw{to{transform:translateX(30px)}}
 #tip{position:absolute;pointer-events:none;background:#06101a;border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-family:var(--num);font-size:12.5px;white-space:nowrap;display:none;z-index:2}
 #tip small{display:block;color:var(--muted);font-size:11.5px}
 .key{display:flex;gap:14px;font-size:13px;color:var(--muted);margin:6px 0 0}
@@ -429,10 +431,10 @@ const style = {
     {id:'cols', type:'fill-extrusion', source:'cols', paint:{'fill-extrusion-color':['get','color'],'fill-extrusion-height':['get','h'],'fill-extrusion-base':0,'fill-extrusion-opacity':.82}},
     {id:'g-halo', type:'circle', source:'gauges', filter:['>',['get','hsev'],0], paint:{'circle-color':['get','hcolor'],'circle-opacity':.3,'circle-radius':['+',['get','r'],6]}},
     {id:'g-ring', type:'circle', source:'gauges', filter:['>',['get','fsev'],['get','sev']], paint:{'circle-opacity':0,'circle-stroke-color':['get','fcolor'],'circle-stroke-width':2.5,'circle-radius':['+',['get','r'],3.5]}},
-    {id:'g-dot', type:'circle', source:'gauges', paint:{'circle-color':['get','color'],'circle-radius':['get','r'],'circle-stroke-color':'#04121d','circle-stroke-width':1.5}},
+    {id:'g-dot', type:'circle', source:'gauges', paint:{'circle-color':['get','color'],'circle-radius':['interpolate',['linear'],['zoom'],9.6,['get','rs'],12.6,['get','r']],'circle-opacity':['interpolate',['linear'],['zoom'],9.6,['get','o'],12.6,1],'circle-stroke-color':'#04121d','circle-stroke-width':['interpolate',['linear'],['zoom'],9.6,['*',['get','nt'],1.5],12.6,1.5]}},
     {id:'sel', type:'circle', source:'pois', filter:['==',['get','id'],''], paint:{'circle-opacity':0,'circle-stroke-color':'#ffffff','circle-stroke-width':2.5,'circle-radius':15}},
     {id:'g-sel', type:'circle', source:'gauges', filter:['==',['get','lid'],''], paint:{'circle-opacity':0,'circle-stroke-color':'#ffffff','circle-stroke-width':2.5,'circle-radius':['+',['get','r'],7]}},
-    {id:'g-label', type:'symbol', source:'gauges', minzoom:11, layout:{'text-field':['step',['zoom'],['get','name'],12,['get','label']],'text-font':['Noto Sans Bold'],'text-size':12,'text-anchor':'top','text-offset':[0,1.1],'text-max-width':9,'symbol-sort-key':['-',10,['get','hsev']],'text-optional':true}, paint:{'text-color':'#e9f1f5','text-halo-color':'#04121d','text-halo-width':1.6}},
+    {id:'g-label', type:'symbol', source:'gauges', minzoom:10.8, filter:['==',['get','nt'],1], layout:{'text-field':['step',['zoom'],['get','name'],12,['get','label']],'text-font':['Noto Sans Bold'],'text-size':12,'text-anchor':'top','text-offset':[0,1.1],'text-max-width':9,'symbol-sort-key':['-',10,['get','hsev']],'text-optional':true}, paint:{'text-color':'#e9f1f5','text-halo-color':'#04121d','text-halo-width':1.6}},
     {id:'poi', type:'symbol', source:'pois', layout:{'icon-image':['get','icon'],'icon-size':['interpolate',['linear'],['zoom'],6,.6,11,1],'icon-allow-overlap':true,'text-field':['step',['zoom'],'',9.6,['get','label']],'text-font':['Noto Sans Bold'],'text-size':12,'text-anchor':'top','text-offset':[0,1.2],'text-max-width':9,'text-optional':true}, paint:{'text-color':['get','color'],'text-halo-color':'#04121d','text-halo-width':1.6}},
   ],
 };
@@ -458,11 +460,13 @@ function addIcon(id){
 }
 
 map.once('style.load', () => {
+  { const L = map.getStyle().layers.find(l => l.id === 'g-label'); map.addLayer({...L, id:'g-label2', minzoom:12.3, filter:['==',['get','nt'],0]}); for (const id of ['g-label', 'g-label2']) map.setPaintProperty(id, 'text-opacity', ['interpolate',['linear'],['zoom'], id === 'g-label' ? 10.8 : 12.3, 0, id === 'g-label' ? 11.3 : 12.8, 1]); }
   S.ready = true; applyToggles(); loadGauges(); loadTides(); loadAlerts(); loadFavs(); layoutTL(); loadRivers(); applyShare(); if (!store.get('seen', false)) $('#welcome').hidden = false;
   setInterval(tickRefresh, REFRESH_MS);
   setTimeout(() => { const a = document.querySelector('.maplibregl-ctrl-attrib'); if (a) { a.classList.remove('maplibregl-compact-show'); a.removeAttribute('open'); } }, 2500);
   setTimeout(() => { if (S.src.gauges === 'err' && !['base', 'dem', 'hydro'].some(k => S.src[k] === 'ok')) showBanner(); }, 9000);
 });
+let zoomRedraw = 0; map.on('zoom', () => { const n = performance.now(); if (n - zoomRedraw > 180) { zoomRedraw = n; render(); } });
 let moveTimer; map.on('moveend', () => { clearTimeout(moveTimer); moveTimer = setTimeout(() => { loadGauges(); loadTides(); loadRivers(); render(); if (S.t != null) loadHistory(); }, 350); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - S.lastLoad > REFRESH_MS) tickRefresh(); });
 function showBanner(){ const b = $('#banner'); b.hidden = false; b.innerHTML = '<b>Live data is blocked in this viewer.</b><br>Open this file in Chrome, Safari, Edge, or Firefox, or put it on any website, and the map and gauges will load.'; }
@@ -583,7 +587,7 @@ function draw(){
   const T = S.t ?? Date.now(), z = map.getZoom(), k = hk(), rad = Math.max(16, 40 * 2 ** (13 - z));
   const dots = [], pois = [], cols = [], shell = [], fill = []; hits = [];
   const view = inView(), shown = [];
-  const keep = z < 11.2 ? new Set(view.map(disp).filter(d => d && d.kind === 'stream' && d.cat !== 'offline' && (d.flow != null || CAT[d.cat].sev > 0)).sort((a, b) => score(b) - score(a)).slice(0, 26).map(d => d.lid)) : null;
+  const keep = z < 12.6 ? new Set(view.map(disp).filter(d => d && d.kind === 'stream' && d.cat !== 'offline' && (d.flow != null || CAT[d.cat].sev > 0)).sort((a, b) => score(b) - score(a)).slice(0, 26).map(d => d.lid)) : null;
   for (const g of view) {
     const d = disp(g); if (!d) continue; shown.push(d);
     if (g.kind === 'res') {
@@ -595,13 +599,13 @@ function draw(){
       else if (!off && d.flow > 0) cols.push({type:'Feature', geometry:disc(g.lon, g.lat, rad * 1.4), properties:{h:120 * Math.log10(1 + d.flow) ** 2 * k, color:RES_COLOR}});
       continue;
     }
-    if (keep && !keep.has(g.lid) && g.lid !== S.sel) continue;
+    const nt = !keep || keep.has(g.lid) || g.lid === S.sel ? 1 : 0, grow = nt ? 1 : Math.max(0, Math.min(1, (z - 10.2) / 2.4));
     const c = CAT[d.cat], fc = d.fcat ? CAT[d.fcat] : null, sev = c.sev, fsev = fc ? fc.sev : -1, hsev = Math.max(sev, fsev);
     const r = d.cat === 'offline' ? 3 : d.flow != null ? Math.min(13, 3.2 + 2 * Math.log10(Math.max(d.flow, 1))) : 4.5;
     const vals = [d.stage != null ? fmtStage(d.stage) + ' ft' : null, d.flow != null ? fmtFlow(d.flow) + ' cfs' : null].filter(Boolean).join(' · ');
-    dots.push({type:'Feature', geometry:{type:'Point', coordinates:[g.lon, g.lat]}, properties:{lid:g.lid, name:g.name, label:vals ? g.name + '\n' + vals : g.name, color:c.color, fcolor:fc ? fc.color : c.color, hcolor:(fsev > sev ? fc : c).color, sev, fsev, hsev, r}});
+    dots.push({type:'Feature', geometry:{type:'Point', coordinates:[g.lon, g.lat]}, properties:{lid:g.lid, name:g.name, label:vals ? g.name + '\n' + vals : g.name, color:c.color, fcolor:fc ? fc.color : c.color, hcolor:(fsev > sev ? fc : c).color, sev, fsev, hsev, r, nt, rs:nt ? r : Math.max(2, r * .36), o:nt ? 1 : .6}});
     hits.push([g.lon, g.lat, {kind:'stream', id:g.lid, g:d, sev:hsev}]);
-    if (S.cols && d.cat !== 'offline' && d.flow > 0) { const h = 200 * Math.log10(1 + d.flow) ** 2 * k; if (h >= 5) cols.push({type:'Feature', geometry:disc(g.lon, g.lat, rad), properties:{h, color:c.color}}); }
+    if (S.cols && d.cat !== 'offline' && d.flow > 0 && grow > .08) { const h = 200 * Math.log10(1 + d.flow) ** 2 * k * grow; if (h >= 5) cols.push({type:'Feature', geometry:disc(g.lon, g.lat, rad * (.45 + .55 * grow)), properties:{h, color:c.color}}); }
   }
   let ref = null, refD = Infinity; const ctr = map.getCenter();
   for (const s of tidesInView()) {
@@ -619,7 +623,7 @@ function draw(){
   if (map.getLayer('water') && S.base === 'relief') map.setPaintProperty('water', 'fill-color', ref ? mix('#08213a', '#1668ad', ref.frac) : '#0c3050');
   if (map.getLayer('tide-slab')) map.setPaintProperty('tide-slab', 'fill-extrusion-height', ref && S.slab ? Math.max(0, ref.cur.v + 2) * 14 * k : 0);
   syncRadar(); setStatus(); renderList(); updateTL(); alertPill();
-  if (S.sel && S.detail) { refreshHero(); if (S.t != null || chartCtx?.mark) renderChart(); }
+  if (S.sel && S.detail) { refreshHero(); if (S.t != null || chartCtx?.mark) { renderChart(); const x = $('#xsec'); if (x) x.innerHTML = xsecInner(); } }
 }
 const shortName = n => { n = n.replace(/\s+/g, ' ').trim(); const m = n.match(/.*\s(?:at|near)\s+(.*)$/i); return (m ? m[1] : n).replace(/^(.+) \1$/, '$1').replace(/^(.+?) \1 /, '$1 ').replace(/\b([A-Z])([A-Z]+)\b/g, (x, a, b) => a + b.toLowerCase()); };
 function setStatus(){
@@ -748,26 +752,33 @@ function heroHTML(){
   const c = CAT[g.cat || 'not_defined'], ser = obs.stage.length ? obs.stage : obs.flow, unit = obs.stage.length ? 'ft' : 'cfs';
   return `<div class="hero"><div class="stat"><small>Stage</small><b>${fmtStage(stage)}<u>ft</u></b></div><div class="stat"><small>Flow</small><b>${fmtFlow(flow)}<u>cfs</u></b></div></div><div class="deltas"><span class="tag"><i style="background:${c.color}"></i>${c.label}</span><span class="delta">${esc(rel(t))}</span>${deltasHTML(ser, unit, [['1 h', 1], ['6 h', 6], ['24 h', 24]])}</div>`;
 }
-function dialHTML(){
-  const D = S.detail; if (!D || D.type !== 'gauge' || D.kind !== 'stream') return ''; const g = S.gauges.get(D.lid) || {}, th = thresholds(D.meta, 'stage');
-  const obs = D.obs.stage, cur = obs.length ? obs[obs.length - 1][1] : g.stage, fut = D.fc.stage.filter(p => p[0] > Date.now()), pk = fut.length ? Math.max(...fut.map(p => p[1])) : null;
-  const lf = D.obs.flow.length ? D.obs.flow[D.obs.flow.length - 1][1] : g.flow; let h = '';
+function xsecInner(){
+  const D = S.detail; if (!D || D.type !== 'gauge' || D.kind !== 'stream') return ''; const g = S.gauges.get(D.lid) || {}, th = thresholds(D.meta, 'stage'), obs = D.obs.stage, ser = S.series.get(D.lid), then = S.t != null && ser;
+  const live = obs.length ? obs[obs.length - 1][1] : g.stage, cur = then ? (at(ser.stage, S.t) ?? live) : live;
+  const lfLive = D.obs.flow.length ? D.obs.flow[D.obs.flow.length - 1][1] : g.flow, lf = then ? (at(ser.flow, S.t) ?? lfLive) : lfLive; let h = '';
   if (cur != null && obs.length > 4) {
-    const mn = Math.min(...obs.map(p => p[1])), mx = Math.max(...obs.map(p => p[1]), pk ?? -Infinity, cur), lo = Math.floor(Math.min(mn, cur) - .3), hi = th.length ? Math.max(th[th.length - 1].v * 1.06, mx * 1.03) : lo + Math.max(1, (mx - lo) * 1.2);
-    const W = 300, cx = 150, cy = 150, r = 118, f = v => Math.max(0, Math.min(1, (v - lo) / (hi - lo))), pt = (fr, rr) => { const a = Math.PI * (1 - fr); return [(cx + rr * Math.cos(a)).toFixed(1), (cy - rr * Math.sin(a)).toFixed(1)]; };
-    const arc = (a, b, col) => { const A = pt(a, r), B = pt(b, r); return `<path d="M${A[0]} ${A[1]} A${r} ${r} 0 0 1 ${B[0]} ${B[1]}" fill="none" stroke="${col}" stroke-width="16"/>`; };
-    const stops = [lo, ...th.map(t => t.v), hi], cols = ['#3b9eff', ...th.map(t => t.color)]; let svg = '';
-    for (let i = 0; i < cols.length; i++) if (stops[i + 1] > stops[i]) svg += arc(f(stops[i]) + (i ? .006 : 0), f(stops[i + 1]), th.length ? cols[i] : '#3b9eff');
-    for (const t of th) { const P = pt(f(t.v), r + 20); svg += `<text x="${P[0]}" y="${P[1]}" text-anchor="middle" style="font:11px var(--num);fill:var(--muted)">${t.v}</text>`; }
-    const L = pt(0, r + 20), R = pt(1, r + 20); svg += `<text x="${L[0]}" y="${+L[1] + 16}" text-anchor="middle" style="font:11px var(--num);fill:var(--muted)">${lo}</text><text x="${R[0]}" y="${+R[1] + 16}" text-anchor="middle" style="font:11px var(--num);fill:var(--muted)">${hi.toFixed(1)}</text>`;
-    if (pk != null && pk > cur + .05) { const a = pt(f(pk), r - 14), b = pt(f(pk), r + 12); svg += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#fff" stroke-width="2.5" stroke-dasharray="3 3"/>`; }
-    const N = pt(f(cur), r - 26); svg += `<line x1="${cx}" y1="${cy}" x2="${N[0]}" y2="${N[1]}" stroke="#e9f1f5" stroke-width="4" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="9" fill="#e9f1f5"/>`;
-    h += `<svg viewBox="0 0 ${W} 176" role="img" aria-label="Stage gauge" style="display:block;width:100%;max-width:330px;margin:14px auto 0">${svg}</svg><p class="sub" style="text-align:center;margin-top:0">Needle: stage now, in feet${pk != null && pk > cur + .05 ? '. Dashed mark: forecast peak' : ''}</p>`;
+    const vals = obs.map(p => p[1]).sort((a, b) => a - b), typ = vals[vals.length >> 1], fut = D.fc.stage.filter(p => p[0] > Date.now()), pk = fut.length ? Math.max(...fut.map(p => p[1])) : null;
+    const mx = Math.max(vals[vals.length - 1], pk ?? -Infinity, cur), lo = Math.min(vals[0], cur) - Math.max(.4, (mx - vals[0]) * .12), hi = th.length ? Math.max(th[th.length - 1].v * 1.05, mx * 1.03) : Math.max(mx + (mx - lo) * .3, lo + 1.5);
+    const top = 14, bot = 178, cx = 148, f = v => Math.max(0, Math.min(1, (v - lo) / (hi - lo))), y = v => bot - f(v) * (bot - top), hw = v => 16 + 106 * Math.pow(f(v), .62);
+    const L = [], R = []; for (let i = 0; i <= 24; i++) { const v = lo + (hi - lo) * i / 24; L.push((cx - hw(v)).toFixed(1) + ' ' + y(v).toFixed(1)); R.push((cx + hw(v)).toFixed(1) + ' ' + y(v).toFixed(1)); }
+    const chan = 'M' + L.slice().reverse().join(' L') + ' L' + R.join(' L') + ' Z', c = catFor(cur, th), wc = c ? c.color : '#3b9eff', yc = y(cur);
+    let wave = 'M-60 ' + yc.toFixed(1); for (let x = -60; x <= cx * 2 + 60; x += 30) wave += ' q7.5 -3 15 0 t15 0';
+    let svg = `<defs><clipPath id="xc"><path d="${chan}"/></clipPath><linearGradient id="xg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${wc}"/><stop offset="1" stop-color="#0d3a66"/></linearGradient></defs><rect x="0" y="${top - 8}" width="${cx * 2}" height="${bot - top + 16}" rx="10" fill="#1b2a35"/><path d="${chan}" fill="#0a141c"/><g clip-path="url(#xc)"><g class="xw"><path d="${wave} V${bot + 6} H-60 Z" fill="url(#xg)"/></g></g>`;
+    const items = th.map(t => ({v:t.v, col:t.color, dash:'2 4', lab:t.label.replace(' flood', '').replace(' stage', '') + ' ' + t.v}));
+    if (Math.abs(typ - cur) > .08) items.push({v:typ, col:'#8fa5b3', dash:'5 4', lab:'Typical ' + typ.toFixed(1)});
+    if (pk != null && pk > cur + .05 && !then) items.push({v:pk, col:'#ffffff', dash:'4 3', lab:'Forecast peak ' + pk.toFixed(1)});
+    items.push({v:cur, col:'#e9f1f5', lab:(then ? 'Then ' : 'Now ') + cur.toFixed(2) + ' ft', strong:1}); items.sort((a, b) => a.v - b.v); let ly = Infinity;
+    for (const it of items) { const yy = y(it.v), w = hw(it.v), lab = Math.min(yy + 4, ly - 13); ly = lab;
+      svg += `<line x1="${cx - w}" x2="${cx + w}" y1="${yy}" y2="${yy}" stroke="${it.col}" stroke-width="${it.strong ? 2.2 : 1.5}"${it.dash ? ` stroke-dasharray="${it.dash}"` : ''}/><path d="M${cx + w} ${yy} L${cx * 2 + 2} ${yy} L${cx * 2 + 10} ${lab - 4}" fill="none" stroke="${it.col}" stroke-opacity=".4"/><text x="${cx * 2 + 14}" y="${lab}" style="font:${it.strong ? '600 12px' : '11px'} var(--num);fill:${it.strong ? 'var(--text)' : 'var(--muted)'}">${it.lab}</text>`; }
+    h += `<svg viewBox="0 0 430 196" role="img" aria-label="Creek cross-section at the current stage" style="display:block;width:100%;margin-top:14px">${svg}</svg><p class="sub" style="margin-top:2px">Cross-section sketch, drawn to this gauge's own levels. The channel shape is simplified.</p>`;
   }
-  if (lf > 0) { const gpm = lf * 448.83, sec = 88263 / lf, pool = sec < 90 ? Math.round(sec) + ' seconds' : sec < 5400 ? (sec / 60).toFixed(sec < 600 ? 1 : 0) + ' minutes' : sec < 172800 ? (sec / 3600).toFixed(1) + ' hours' : Math.round(sec / 86400) + ' days';
-    h += `<div class="fc" style="border-left-color:var(--water)"><b>${gpm >= 1e6 ? (gpm / 1e6).toFixed(2) + ' million' : Math.round(gpm).toLocaleString()}</b> gallons a minute are passing this gauge.<br>That fills an Olympic pool every <b>${pool}</b>.</div>`; }
+  if (lf > 0) { const fv = D.obs.flow.map(p => p[1]).sort((a, b) => a - b), typF = fv.length > 4 ? fv[fv.length >> 1] : null, ratio = typF > 0 ? lf / typF : null;
+    const gpm = lf * 448.83, sec = 88263 / lf, pool = sec < 90 ? Math.round(sec) + ' seconds' : sec < 5400 ? (sec / 60).toFixed(sec < 600 ? 1 : 0) + ' minutes' : sec < 172800 ? (sec / 3600).toFixed(1) + ' hours' : Math.round(sec / 86400) + ' days';
+    const cmp = ratio == null ? '' : ratio >= 1.15 ? `Carrying <b>${ratio >= 10 ? Math.round(ratio) : ratio.toFixed(1)} times</b> its typical flow of the past 30 days.<br>` : ratio <= .85 ? `Running at <b>${Math.round(ratio * 100)}%</b> of its typical flow of the past 30 days.<br>` : 'Running near its typical flow of the past 30 days.<br>';
+    h += `<div class="fc" style="border-left-color:var(--water)">${cmp}<b>${gpm >= 1e6 ? (gpm / 1e6).toFixed(2) + ' million' : Math.round(gpm).toLocaleString()}</b> gallons a minute, enough to fill an Olympic pool every <b>${pool}</b>.</div>`; }
   return h;
 }
+const dialHTML = () => `<div id="xsec">${xsecInner()}</div>`;
 function refreshHero(){ const el = $('#g-hero'); if (el && S.detail) el.innerHTML = heroHTML(); }
 const segHTML = (aOn, bOn, aLab, bLab, ranges) => `<div class="ctl"><div class="seg" id="seg-m"><button data-m="stage" ${aOn ? '' : 'disabled'}>${aLab}</button><button data-m="flow" ${bOn ? '' : 'disabled'}>${bLab}</button></div><div class="seg" id="seg-r">${ranges.map(r => `<button data-r="${r}">${r} days</button>`).join('')}</div></div><div id="chart"><div id="tip"></div></div>`;
 function renderDetail(){
