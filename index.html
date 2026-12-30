@@ -176,6 +176,10 @@ details p b{color:var(--text);font-family:var(--num);font-weight:500}
 .help{border-bottom:1px solid var(--line);padding:13px 0}
 .help b{display:block;font-size:16px;line-height:1.25}
 .help p{margin:4px 0 0;font-size:14px;line-height:1.4;color:var(--muted)}
+.cities{display:grid;grid-template-columns:1fr auto auto;gap:5px 14px;margin-top:10px;font-size:13.5px;align-items:baseline}
+.cities a{font-family:var(--num);font-size:12.5px;color:var(--text);text-decoration:none}
+.cities a:hover{text-decoration:underline}
+.cities span{color:var(--text)}
 .help .act{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:14.5px}
 .help .act a{border:1px solid var(--line);border-radius:999px;padding:5px 12px;text-decoration:none;color:var(--text)}
 .help .act a.tel{font-family:var(--num);border-color:var(--water)}
@@ -1056,9 +1060,9 @@ const HELP = [
     {t:'Adopt a drain', d:'Volunteer to keep a storm drain near you clear during the rainy season. Run by the San Francisco Public Utilities Commission.', url:'https://adoptadrain.sfwater.org/'}]},
   {name:'Santa Clara County', boxes:[[-122.2, 36.89, -121.2, 37.4], [-122.17, 37.4, -121.2, 37.47]], items:[
     {t:'Creek blockages and creek flooding', d:'Valley Water watersheds hotline, or report online through Access Valley Water.', tel:['408-630-2378'], url:'https://access.valleywater.org'},
-    {t:'San José: blocked storm drains and street flooding', d:'Department of Transportation dispatch. Calling 311 inside San José also works.', tel:['408-794-1900'], url:'https://www.sanjoseca.gov/your-government/departments-offices/transportation/sewers-storm-drains/storm-drain-system'},
-    {t:'City of Santa Clara: storm drain problems', d:'Public Works Corporation Yard.', tel:['408-615-3080'], url:'https://santaclaraca.gov/our-city/departments-g-z/public-works/maintenance-operations/storm-drains'},
-    {t:'Campbell, Los Gatos, and every other city', d:'Cities maintain their own storm drains. Valley Water keeps the list of each city\'s public works line, along with free sandbag sites.', url:'https://www.valleywater.org/floodready/report-creek-blockages-and-local-street-flooding'}]},
+    {t:'Street flooding and blocked storm drains, by city', d:'Each city answers for its own streets. Numbers are from Valley Water\'s 2026 Flood Phone Directory: business hours first, then after hours.', url:'https://www.valleywater.org/floodready/report-creek-blockages-and-local-street-flooding', cities:[
+      ['Campbell', '408-866-2145', '408-866-2101'], ['Cupertino', '408-777-3269', '408-299-2507'], ['Gilroy', '408-846-0424', '408-846-0350'], ['Los Altos', '650-947-2785', '650-947-2770'], ['Los Altos Hills', '650-941-7222', '408-299-3233'], ['Los Gatos', '408-399-5770', '408-354-8600'], ['Milpitas', '408-586-2600', '408-586-2400'], ['Monte Sereno', '408-354-7635', '408-354-8600'], ['Morgan Hill', '408-776-7333', '408-779-2101'], ['Mountain View', '650-903-6329', '650-903-6329'], ['Palo Alto', '650-496-6974', '650-329-2413'], ['San José', '408-794-1900', '408-794-1900'], ['Santa Clara', '408-615-3080', '408-615-5640'], ['Saratoga', '408-868-1245', '408-299-2507'], ['Sunnyvale', '408-730-7400', '408-730-7400'], ['Unincorporated county', '408-299-2507', '408-299-2507']]},
+    {t:'Free sandbags', d:'Valley Water and city yards stock free filled sandbags for county residents.', url:'https://www.valleywater.org/floodready'}]},
   {name:'Alameda County', boxes:[[-122.13, 37.45, -121.47, 37.6], [-122.2, 37.6, -121.47, 37.72], [-122.34, 37.72, -122.11, 37.8], [-122.34, 37.8, -122.2, 37.91]], items:[
     {t:'Oakland: flooding and blocked drains', d:'OAK311. Flooding counts as urgent, so call. Other reports can go online or through the OAK 311 app.', tel:['311', '510-615-5566'], url:'https://www.oaklandca.gov/services/oak311'},
     {t:'Unincorporated Alameda County', d:'County Public Works during business hours. For after-hours emergencies, call 510-667-7721.', tel:['510-670-5500', '510-667-7721'], url:'https://www.acpwa.org/'}, CITY]},
@@ -1079,7 +1083,7 @@ const HELP = [
 ];
 function helpArea(){ const c = map.getCenter(); return HELP.find(a => a.boxes.some(b => c.lng >= b[0] && c.lng <= b[2] && c.lat >= b[1] && c.lat <= b[3])); }
 function renderHelp(){
-  if (!$('#sheet-help').classList.contains('open')) return; const a = helpArea(), row = it => `<div class="help"><b>${esc(it.t)}</b><p>${esc(it.d)}</p><div class="act">${(it.tel || []).map(n => `<a class="tel" href="tel:${n.replace(/\D/g, '')}">${esc(n)}</a>`).join('')}${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">Open page</a>` : ''}</div></div>`;
+  if (!$('#sheet-help').classList.contains('open')) return; const a = helpArea(), row = it => `<div class="help"><b>${esc(it.t)}</b><p>${esc(it.d)}</p>${it.cities ? `<div class="cities">${it.cities.map(c => `<span>${esc(c[0])}</span><a href="tel:${c[1].replace(/\D/g, '')}">${c[1]}</a><a href="tel:${c[2].replace(/\D/g, '')}">${c[2] === c[1] ? 'same' : c[2]}</a>`).join('')}</div>` : ''}<div class="act">${(it.tel || []).map(n => `<a class="tel" href="tel:${n.replace(/\D/g, '')}">${esc(n)}</a>`).join('')}${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">Open page</a>` : ''}</div></div>`;
   $('#h-title').textContent = a ? 'Local help: ' + a.name : 'Local help';
   const common = [{t:'Official forecasts and warnings', d:a ? 'National Weather Service, San Francisco Bay Area office.' : 'National Weather Service. Enter a city or ZIP code for the local forecast office.', url:a ? 'https://www.weather.gov/mtr/' : 'https://www.weather.gov/'}];
   $('#h-body').innerHTML = (a ? a.items.map(row).join('') : '<div class="help"><b>No local list for this spot yet</b><p>Verified contacts cover San Francisco and Santa Clara, Alameda, San Mateo, Marin, Sonoma, Solano, and Contra Costa counties. Elsewhere, use your city\'s public works line for blocked storm drains.</p></div>') + common.map(row).join('') + `<p class="sub" style="margin-top:14px">If anyone is in danger, call 911.${a ? ' Contacts checked against each agency\'s website on ' + HELP_CHECKED + '.' : ''}</p>`;
