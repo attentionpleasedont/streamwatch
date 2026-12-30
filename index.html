@@ -511,22 +511,39 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && Da
 function showBanner(){ const b = $('#banner'); b.hidden = false; b.innerHTML = '<b>Live data is blocked in this viewer.</b><br>Open this file in Chrome, Safari, Edge, or Firefox, or put it on any website, and the map and gauges will load.'; }
 
 /* ================= stream gauges and reservoirs (NWPS) ================= */
-let gaugeAbort;
+/* NOAA allows each visitor 10 gauge-list requests every 5 minutes. One request covers an area much larger than the view, and that
+   answer is reused until the view leaves the area or the readings are 5 minutes old. The last answer is also kept in the browser,
+   so a reload shows gauges straight away without asking NOAA again. */
+const LIST_BUDGET = 8, LIST_WINDOW = 5 * 60 * 1000;
+let listBox = null, listAt = 0, listBusy = null, listTimer, listFails = 0;
+const boxHolds = (o, i) => !!o && o[0] <= i[0] && o[1] <= i[1] && o[2] >= i[2] && o[3] >= i[3];
+const listCalls = () => store.get('calls', []).filter(t => Date.now() - t < LIST_WINDOW);
+function takeList(list, c){
+  for (const g of list || []) ingest(g);
+  ingestVW();
+  if (S.gauges.size > 4000) { const keep = [...S.gauges.values()].sort((a, b) => dist2(a, c) - dist2(b, c)).slice(0, 2500); S.gauges = new Map(keep.map(g => [g.lid, g])); }
+}
+function listLater(ms, note){ clearTimeout(listTimer); listTimer = setTimeout(loadGauges, Math.max(5000, ms)); S.listNote = note; setStatus(); }
 async function loadGauges(){
   const z = map.getZoom(), c = map.getCenter(), hint = $('#hint');
   if (z < 5.6) { hint.hidden = false; hint.textContent = 'Zoom in to load gauges'; setStatus(); return; }
   hint.hidden = true;
   const b = map.getBounds(), spanX = 1500 / 2 ** z, spanY = spanX * .8;
-  const w = Math.max(b.getWest(), c.lng - spanX), e = Math.min(b.getEast(), c.lng + spanX), s = Math.max(b.getSouth(), c.lat - spanY), n = Math.min(b.getNorth(), c.lat + spanY);
-  gaugeAbort?.abort(); gaugeAbort = new AbortController();
-  $('#live').className = 'load';
+  const w = Math.max(b.getWest(), c.lng - spanX), e = Math.min(b.getEast(), c.lng + spanX), s = Math.max(b.getSouth(), c.lat - spanY), n = Math.min(b.getNorth(), c.lat + spanY), view = [w, s, e, n];
+  if (!listAt) { const k = store.get('list'); if (k && Array.isArray(k.box) && Date.now() - k.at < 6 * HOUR && boxHolds(k.box, view)) { takeList(k.gauges, c); listBox = k.box; listAt = S.lastLoad = k.at; setSrc('gauges', 'ok'); render(); } }
+  if (boxHolds(listBox, view) && Date.now() - listAt < REFRESH_MS - 15000) return;
+  if (listBusy && boxHolds(listBusy, view)) return;
+  const calls = listCalls();
+  if (calls.length >= LIST_BUDGET) { const wait = Math.min(...calls) + LIST_WINDOW - Date.now() + 2000; listLater(wait, `NOAA limits how often the gauge list can refresh. Next refresh in ${Math.max(1, Math.round(wait / 60000))} min.`); return; }
+  const padX = Math.min((e - w) * .6, 2.5), padY = Math.min((n - s) * .6, 2), req = [Math.max(-180, w - padX), Math.max(-85, s - padY), Math.min(180, e + padX), Math.min(85, n + padY)];
+  store.set('calls', [...calls, Date.now()]); listBusy = req; $('#live').className = 'load';
   try {
-    const d = await getJSON(`${NWPS}/gauges?bbox.xmin=${w.toFixed(4)}&bbox.ymin=${s.toFixed(4)}&bbox.xmax=${e.toFixed(4)}&bbox.ymax=${n.toFixed(4)}&srid=EPSG_4326`, gaugeAbort.signal);
-    for (const g of d.gauges || []) ingest(g);
-    ingestVW();
-    if (S.gauges.size > 4000) { const keep = [...S.gauges.values()].sort((a, b) => dist2(a, c) - dist2(b, c)).slice(0, 2500); S.gauges = new Map(keep.map(g => [g.lid, g])); }
-    S.lastLoad = Date.now(); setSrc('gauges', 'ok'); saveHist(); render();
-  } catch (err) { if (err.name === 'AbortError') return; console.warn(err); setSrc('gauges', 'err'); $('#live').className = 'err'; $('#status').textContent = 'Gauge feed unreachable'; }
+    const d = await getJSON(`${NWPS}/gauges?bbox.xmin=${req[0].toFixed(3)}&bbox.ymin=${req[1].toFixed(3)}&bbox.xmax=${req[2].toFixed(3)}&bbox.ymax=${req[3].toFixed(3)}&srid=EPSG_4326`);
+    takeList(d.gauges, c); listBox = req; listAt = S.lastLoad = Date.now(); listFails = 0; S.listNote = ''; clearTimeout(listTimer); hint.hidden = true;
+    if ((d.gauges || []).length <= 2500) store.set('list', {box:req, at:listAt, gauges:d.gauges.map(g => ({lid:g.lid, name:g.name, latitude:g.latitude, longitude:g.longitude, pedts:g.pedts, status:g.status}))});
+    setSrc('gauges', 'ok'); saveHist(); render();
+  } catch (err) { console.warn(err); listFails++; setSrc('gauges', 'err'); const wait = Math.min(60000 * 2 ** (listFails - 1), 300000); listLater(wait, `NOAA's gauge list is turning requests away right now. Trying again in ${Math.round(wait / 60000)} min.`); }
+  finally { if (listBusy === req) listBusy = null; }
 }
 /* Valley Water publishes every one of its reservoirs, including the ones NOAA does not carry. A reservoir NOAA already has keeps its NOAA entry. */
 async function loadVW(){
@@ -686,7 +703,8 @@ const shortName = n => { n = n.replace(/\s+/g, ' ').trim(); const m = n.match(/.
 function setStatus(){
   const v = (S.shown || []).filter(g => g.kind === 'stream'), live = v.filter(g => g.cat !== 'offline');
   $('#live').className = S.src.gauges === 'err' ? 'err' : '';
-  $('#status').textContent = S.lastLoad ? (innerWidth <= 760 ? `${live.length} live · ${fmtClock(S.lastLoad)}` : S.t != null ? `${live.length} gauges with data at this time` : `${live.length} live gauges · updated ${fmtClock(S.lastLoad)}`) : 'Zoom in to load gauges';
+  $('#status').textContent = S.lastLoad ? (innerWidth <= 760 ? `${live.length} live · ${fmtClock(S.lastLoad)}` : S.t != null ? `${live.length} gauges with data at this time` : `${live.length} live gauges · updated ${fmtClock(S.lastLoad)}`) : S.listNote || 'Zoom in to load gauges';
+  { const h = $('#hint'); if (S.listNote && map.getZoom() >= 5.6 && (!S.lastLoad || !v.length)) { h.hidden = false; h.textContent = S.listNote; } }
   const flood = v.filter(g => CAT[g.cat].sev >= 2), act = v.filter(g => CAT[g.cat].sev === 1), fc = v.filter(g => g.fcat && CAT[g.fcat].sev >= 2 && CAT[g.cat].sev < 2);
   const h = $('#headline'); let txt = '', col = '';
   const colOf = s => Object.values(CAT).find(c => c.sev === s)?.color;
