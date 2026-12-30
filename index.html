@@ -180,6 +180,12 @@ details p b{color:var(--text);font-family:var(--num);font-weight:500}
 .maplibregl-popup-content b{font-size:15px}
 .maplibregl-popup-tip{display:none}
 .maplibregl-ctrl-attrib{font-size:11px}
+.maplibregl-ctrl-attrib.maplibregl-compact{background:rgba(12,23,32,.85);color:var(--muted)} .maplibregl-ctrl-attrib a{color:var(--muted)}
+.maplibregl-ctrl-attrib-button{filter:invert(1);opacity:.7}
+.maplibregl-ctrl-group{background:var(--panel);border:1px solid var(--line);box-shadow:none!important}
+.maplibregl-ctrl-group button+button{border-top:1px solid var(--line)}
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1) brightness(1.6)}
+#legend{scrollbar-width:none} #legend::-webkit-scrollbar{display:none}
 </style>
 </head>
 <body>
@@ -454,6 +460,7 @@ function addIcon(id){
 map.once('style.load', () => {
   S.ready = true; applyToggles(); loadGauges(); loadTides(); loadAlerts(); loadFavs(); layoutTL(); loadRivers(); applyShare(); if (!store.get('seen', false)) $('#welcome').hidden = false;
   setInterval(tickRefresh, REFRESH_MS);
+  setTimeout(() => { const a = document.querySelector('.maplibregl-ctrl-attrib'); if (a) { a.classList.remove('maplibregl-compact-show'); a.removeAttribute('open'); } }, 2500);
   setTimeout(() => { if (S.src.gauges === 'err' && !['base', 'dem', 'hydro'].some(k => S.src[k] === 'ok')) showBanner(); }, 9000);
 });
 let moveTimer; map.on('moveend', () => { clearTimeout(moveTimer); moveTimer = setTimeout(() => { loadGauges(); loadTides(); loadRivers(); render(); if (S.t != null) loadHistory(); }, 350); });
@@ -576,10 +583,11 @@ function draw(){
   const T = S.t ?? Date.now(), z = map.getZoom(), k = hk(), rad = Math.max(16, 40 * 2 ** (13 - z));
   const dots = [], pois = [], cols = [], shell = [], fill = []; hits = [];
   const view = inView(), shown = [];
+  const keep = z < 11.2 ? new Set(view.map(disp).filter(d => d && d.kind === 'stream' && d.cat !== 'offline' && (d.flow != null || CAT[d.cat].sev > 0)).sort((a, b) => score(b) - score(a)).slice(0, 26).map(d => d.lid)) : null;
   for (const g of view) {
     const d = disp(g); if (!d) continue; shown.push(d);
     if (g.kind === 'res') {
-      if (!S.res) continue; const off = d.cat === 'offline', pct = g.cap && d.flow != null ? Math.min(1.05, d.flow / g.cap) : null;
+      if (!S.res || (z < 12 && (d.cat === 'offline' || d.flow == null))) continue; const off = d.cat === 'offline', pct = g.cap && d.flow != null ? Math.min(1.05, d.flow / g.cap) : null;
       const val = off ? 'offline' : pct != null ? Math.round(pct * 100) + '% full' : d.flow != null ? fmtFlow(d.flow) + ' AF' : d.stage != null ? d.stage.toFixed(1) + ' ft' : '';
       pois.push({type:'Feature', geometry:{type:'Point', coordinates:[g.lon, g.lat]}, properties:{id:g.lid, icon:off ? 'ico-res-off' : 'ico-res', color:off ? '#8fa5b3' : '#bff3ee', label:shortName(g.name) + '\n' + val}});
       hits.push([g.lon, g.lat, {kind:'res', id:g.lid, g:d, sev:1}]);
@@ -587,6 +595,7 @@ function draw(){
       else if (!off && d.flow > 0) cols.push({type:'Feature', geometry:disc(g.lon, g.lat, rad * 1.4), properties:{h:120 * Math.log10(1 + d.flow) ** 2 * k, color:RES_COLOR}});
       continue;
     }
+    if (keep && !keep.has(g.lid) && g.lid !== S.sel) continue;
     const c = CAT[d.cat], fc = d.fcat ? CAT[d.fcat] : null, sev = c.sev, fsev = fc ? fc.sev : -1, hsev = Math.max(sev, fsev);
     const r = d.cat === 'offline' ? 3 : d.flow != null ? Math.min(13, 3.2 + 2 * Math.log10(Math.max(d.flow, 1))) : 4.5;
     const vals = [d.stage != null ? fmtStage(d.stage) + ' ft' : null, d.flow != null ? fmtFlow(d.flow) + ' cfs' : null].filter(Boolean).join(' · ');
@@ -612,7 +621,7 @@ function draw(){
   syncRadar(); setStatus(); renderList(); updateTL(); alertPill();
   if (S.sel && S.detail) { refreshHero(); if (S.t != null || chartCtx?.mark) renderChart(); }
 }
-const shortName = n => { const i = n.lastIndexOf(' at '); return (i >= 0 ? n.slice(i + 4) : n).trim().replace(/^(.+) \1$/, '$1').replace(/^(.+?) \1 /, '$1 '); };
+const shortName = n => { n = n.replace(/\s+/g, ' ').trim(); const m = n.match(/.*\s(?:at|near)\s+(.*)$/i); return (m ? m[1] : n).replace(/^(.+) \1$/, '$1').replace(/^(.+?) \1 /, '$1 ').replace(/\b([A-Z])([A-Z]+)\b/g, (x, a, b) => a + b.toLowerCase()); };
 function setStatus(){
   const v = (S.shown || []).filter(g => g.kind === 'stream'), live = v.filter(g => g.cat !== 'offline');
   $('#live').className = S.src.gauges === 'err' ? 'err' : '';
