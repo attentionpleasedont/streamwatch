@@ -1072,6 +1072,8 @@ const HELP = [
   {name:'Marin County', boxes:[[-123.03, 37.82, -122.44, 38.16]], items:[
     {t:'Find emergency sandbags', d:'Marin County\'s sandbag finder.', url:'https://emergency.marincounty.gov/find-emergency-sandbags'},
     {t:'Storm and flood preparedness', d:'Ready Marin\'s guide to preparing for specific hazards, from the county emergency portal.', url:'https://readymarin.marincounty.gov/plan-prepare/prepare-specific-hazards'}, CITY]},
+  {name:'Napa County', boxes:[[-122.42, 38.15, -122.17, 38.42], [-122.52, 38.42, -122.1, 38.56], [-122.66, 38.56, -122.2, 38.72]], items:[
+    {t:'Flood control district', d:'Napa County Flood Control and Water Conservation District.', tel:['707-259-8600'], url:'https://www.napacounty.gov/1074/Flood-District'}, CITY]},
   {name:'Sonoma County', boxes:[[-123.55, 38.16, -122.34, 38.86]], items:[
     {t:'Flood information', d:'Call 2-1-1 or text your ZIP code to 898-211. SoCo Emergency posts winter storm updates.', tel:['211'], url:'https://socoemergency.org/emergency/winter-storms/'},
     {t:'Streams and flood control channels', d:'Sonoma Water operations desk, staffed 24 hours.', tel:['707-523-1070'], url:'https://www.sonomawater.org/'}, CITY]},
@@ -1086,7 +1088,7 @@ function renderHelp(){
   if (!$('#sheet-help').classList.contains('open')) return; const a = helpArea(), row = it => `<div class="help"><b>${esc(it.t)}</b><p>${esc(it.d)}</p>${it.cities ? `<div class="cities">${it.cities.map(c => `<span>${esc(c[0])}</span><a href="tel:${c[1].replace(/\D/g, '')}">${c[1]}</a><a href="tel:${c[2].replace(/\D/g, '')}">${c[2] === c[1] ? 'same' : c[2]}</a>`).join('')}</div>` : ''}<div class="act">${(it.tel || []).map(n => `<a class="tel" href="tel:${n.replace(/\D/g, '')}">${esc(n)}</a>`).join('')}${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">Open page</a>` : ''}</div></div>`;
   $('#h-title').textContent = a ? 'Local help: ' + a.name : 'Local help';
   const common = [{t:'Official forecasts and warnings', d:a ? 'National Weather Service, San Francisco Bay Area office.' : 'National Weather Service. Enter a city or ZIP code for the local forecast office.', url:a ? 'https://www.weather.gov/mtr/' : 'https://www.weather.gov/'}];
-  $('#h-body').innerHTML = (a ? a.items.map(row).join('') : '<div class="help"><b>No local list for this spot yet</b><p>Verified contacts cover San Francisco and Santa Clara, Alameda, San Mateo, Marin, Sonoma, Solano, and Contra Costa counties. Elsewhere, use your city\'s public works line for blocked storm drains.</p></div>') + common.map(row).join('') + `<p class="sub" style="margin-top:14px">If anyone is in danger, call 911.${a ? ' Contacts checked against each agency\'s website on ' + HELP_CHECKED + '.' : ''}</p>`;
+  $('#h-body').innerHTML = (a ? a.items.map(row).join('') : '<div class="help"><b>No local list for this spot yet</b><p>Verified contacts cover all nine Bay Area counties. Elsewhere, use your city\'s public works line for blocked storm drains.</p></div>') + common.map(row).join('') + `<p class="sub" style="margin-top:14px">If anyone is in danger, call 911.${a ? ' Contacts checked against each agency\'s website on ' + HELP_CHECKED + '.' : ''}</p>`;
 }
 
 /* ================= share a moment ================= */
