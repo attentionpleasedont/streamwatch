@@ -84,7 +84,7 @@ a{color:var(--accent)}
   #top{left:8px;right:8px;top:8px;gap:6px}
   .brand{padding:8px 10px 9px;flex:1}
   .brand b{font-size:14px;letter-spacing:.08em} .brand span{font-size:12.5px}
-  #nav button{padding:9px 11px;font-size:14px}
+  #nav{gap:2px} #nav button{padding:9px 8px;font-size:13.5px}
   #headline{top:72px;font-size:14px}
   #legend{bottom:124px;left:8px;max-width:calc(100% - 62px)}
   #hint{bottom:170px}
@@ -161,6 +161,18 @@ details p b{color:var(--text);font-family:var(--num);font-weight:500}
 .hl{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;font-family:var(--num);font-size:13.5px;margin-top:4px}
 .hl span:nth-child(3n+1){color:var(--muted)}
 
+#welcome{position:absolute;inset:0;z-index:20;background:rgba(4,12,18,.72);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px}
+#welcome>div{background:#0c1720;border:1px solid var(--line);border-radius:20px;padding:26px 26px 22px;max-width:460px;width:100%;max-height:100%;overflow:auto}
+#welcome h1{margin:0;font-size:30px;letter-spacing:.14em;text-transform:uppercase;font-weight:700}
+#welcome h1+p{margin:6px 0 16px;color:var(--muted);font-size:17px}
+#welcome li{display:flex;gap:12px;align-items:flex-start;margin:12px 0;font-size:16px;line-height:1.35}
+#welcome ul{list-style:none;padding:0;margin:0}
+#welcome li i{flex:none;width:14px;height:14px;margin-top:4px;border-radius:50%;background:var(--water)}
+#welcome small{display:block;color:var(--muted);font-size:13px;line-height:1.45;margin-top:16px}
+#welcome button{margin-top:18px;width:100%;padding:13px;border-radius:12px;background:var(--water);color:#04121d;font-weight:700;font-size:16.5px}
+.brand{cursor:pointer}
+#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:92px;z-index:12;background:#06101a;border:1px solid var(--time);color:var(--text);border-radius:12px;padding:10px 16px;font-size:14.5px;max-width:calc(100% - 24px);text-align:center}
+#toast input{display:block;margin-top:6px;width:min(420px,76vw);background:#0c1720;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-family:var(--num);font-size:12.5px}
 #banner{position:absolute;inset:auto 12px 96px 12px;z-index:9;background:#2a1215;border:1px solid var(--c-moderate);border-radius:14px;padding:14px 16px;font-size:15px;line-height:1.4;max-width:560px;margin:0 auto}
 .maplibregl-popup-content{background:#06101a;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-family:var(--ui);font-size:14px;line-height:1.35;max-width:270px}
 .maplibregl-popup-content b{font-size:15px}
@@ -177,6 +189,7 @@ details p b{color:var(--text);font-family:var(--num);font-weight:500}
     <button data-sheet="list">Gauges</button>
     <button data-sheet="layers">Layers</button>
     <button data-sheet="places">Places</button>
+    <button id="share">Share</button>
   </div>
 </div>
 <button id="headline" hidden></button>
@@ -212,6 +225,7 @@ details p b{color:var(--text);font-family:var(--num);font-weight:500}
     <button class="chip" data-toggle="tide">Tide stations</button>
     <button class="chip" data-toggle="flow">Flowing streams</button>
     <button class="chip" data-toggle="hydro">Full stream network</button>
+    <button class="chip" data-toggle="shed">Watershed trace</button>
     <button class="chip" data-toggle="slab">Raised tide surface</button>
   </div>
   <p class="sub">Columns show stream flow. Glass tanks show how full a reservoir or a tide is. The bay brightens as the tide comes in.</p>
@@ -247,6 +261,18 @@ details p b{color:var(--text);font-family:var(--num);font-weight:500}
   <div id="favs"></div>
 </div></aside>
 
+<div id="toast" hidden></div>
+<div id="welcome" hidden><div>
+  <h1>Streamwatch</h1><p>Live water on a 3D map</p>
+  <ul>
+    <li><i></i><span>Columns and dots are stream gauges. Taller means more flow, and color shows the flood category.</span></li>
+    <li><i style="background:var(--res);border-radius:3px"></i><span>Glass tanks show how full a reservoir or a tide is.</span></li>
+    <li><i style="background:var(--time)"></i><span>Drag the timeline to replay the past week or look ahead at forecasts.</span></li>
+    <li><i style="background:var(--accent)"></i><span>Tap a stream gauge to see its chart and light up its whole watershed.</span></li>
+  </ul>
+  <small>Data comes live from NOAA, the USGS, the National Weather Service, and OpenStreetMap. For official warnings and emergency decisions, follow the National Weather Service.</small>
+  <button id="welcome-go">Start exploring</button>
+</div></div>
 <div id="banner" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
@@ -332,7 +358,7 @@ const capacityFor = name => { const c = CAPACITY.find(c => name.includes(c[0]) &
 /* ================= state ================= */
 const fine = matchMedia('(pointer:fine)').matches && !matchMedia('(prefers-reduced-motion:reduce)').matches;
 const S = { gauges:new Map(), tides:new Map(), series:new Map(), raw:new Map(), metas:new Map(), sel:null, favs:store.get('favs', {}), hist:store.get('hist', {}),
-  rain:'off', nwm:'off', base:'relief', cols:true, res:true, tide:true, slab:false, flow:fine, hydro:true, alerts:true, orbit:false,
+  rain:'off', nwm:'off', base:'relief', cols:true, res:true, tide:true, shed:true, slab:false, flow:fine, hydro:true, alerts:true, orbit:false,
   detail:null, range:7, measure:'stage', lastLoad:0, src:{}, t:null, now:Date.now(), playing:false, histProg:'', ready:false, pulse:false };
 const SRC = {gauges:'Streams and reservoirs: NOAA NWPS (USGS, water districts, partners)', tides:'Tides: NOAA CO-OPS', base:'Basemap and streams: OpenFreeMap, OpenStreetMap', dem:'3D terrain: AWS Terrain Tiles', hydro:'Stream network: USGS National Map', rain:'Rain: off', nwm:'National Water Model: off', alerts:'Flood alerts: National Weather Service'};
 function setSrc(k, st, label){ S.src[k] = st; if (label) SRC[k] = label; $('#src').innerHTML = Object.keys(SRC).map(k => `<i class="${S.src[k] || ''}"></i><span>${esc(SRC[k])}</span>`).join(''); }
@@ -350,7 +376,7 @@ const style = {
     sat:{type:'raster', tiles:[USGS_BASE + 'USGSImageryOnly/MapServer/tile/{z}/{y}/{x}'], tileSize:256, maxzoom:16, attribution:'USGS'},
     topo:{type:'raster', tiles:[USGS_BASE + 'USGSTopo/MapServer/tile/{z}/{y}/{x}'], tileSize:256, maxzoom:16, attribution:'USGS'},
     hydro:{type:'raster', tiles:[USGS_BASE + 'USGSHydroCached/MapServer/tile/{z}/{y}/{x}'], tileSize:256, maxzoom:16, attribution:'USGS'},
-    gauges:{type:'geojson', data:fc0}, pois:{type:'geojson', data:fc0}, cols:{type:'geojson', data:fc0}, shell:{type:'geojson', data:fc0}, fill:{type:'geojson', data:fc0}, alerts:{type:'geojson', data:fc0},
+    gauges:{type:'geojson', data:fc0}, pois:{type:'geojson', data:fc0}, cols:{type:'geojson', data:fc0}, shell:{type:'geojson', data:fc0}, fill:{type:'geojson', data:fc0}, alerts:{type:'geojson', data:fc0}, shedB:{type:'geojson', data:fc0}, shedU:{type:'geojson', data:fc0}, shedD:{type:'geojson', data:fc0},
   },
   terrain:{source:'dem', exaggeration:1.6},
   sky:{'sky-color':'#0b1c2c','horizon-color':'#1b3448','fog-color':'#0a141c','fog-ground-blend':.55,'horizon-fog-blend':.7,'sky-horizon-blend':.7,'atmosphere-blend':0},
@@ -369,6 +395,11 @@ const style = {
     {id:'ww-label', type:'symbol', source:'omt', 'source-layer':'waterway', minzoom:11, layout:{'symbol-placement':'line','text-field':['get','name'],'text-font':['Noto Sans Italic'],'text-size':12.5,'text-letter-spacing':.06,'symbol-spacing':380}, paint:{'text-color':'#9fd0ff','text-halo-color':'#06101a','text-halo-width':1.4}},
     {id:'water-label', type:'symbol', source:'omt', 'source-layer':'water_name', minzoom:8, layout:{'text-field':['get','name'],'text-font':['Noto Sans Italic'],'text-size':12.5,'text-max-width':7}, paint:{'text-color':'#7db6e8','text-halo-color':'#06101a','text-halo-width':1.2}},
     {id:'place', type:'symbol', source:'omt', 'source-layer':'place', filter:['in',['get','class'],['literal',['city','town','village','state']]], layout:{'text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':['match',['get','class'],'city',15,'state',13,12],'text-transform':['match',['get','class'],'state','uppercase','none'],'text-letter-spacing':['match',['get','class'],'state',.2,.02],'symbol-sort-key':['coalesce',['get','rank'],20],'text-max-width':8}, paint:{'text-color':'#c9d6dd','text-halo-color':'#06101a','text-halo-width':1.5,'text-opacity':.85}},
+    {id:'shedB-fill', type:'fill', source:'shedB', paint:{'fill-color':'#5fe0d0','fill-opacity':.1}},
+    {id:'shedB-line', type:'line', source:'shedB', paint:{'line-color':'#5fe0d0','line-width':2.2,'line-opacity':.9}},
+    {id:'shedU', type:'line', source:'shedU', layout:{'line-cap':'round'}, paint:{'line-color':'#8fdcff','line-width':['interpolate',['linear'],['zoom'],8,1,13,2.6],'line-opacity':.9}},
+    {id:'shedD', type:'line', source:'shedD', layout:{'line-cap':'round'}, paint:{'line-color':'#ffd166','line-width':['interpolate',['linear'],['zoom'],8,2.5,13,5],'line-opacity':.55}},
+    {id:'shedD-flow', type:'line', source:'shedD', paint:{'line-color':'#fff3c4','line-width':['interpolate',['linear'],['zoom'],8,1.4,13,2.6],'line-dasharray':[0,4,3]}},
     {id:'alerts-fill', type:'fill', source:'alerts', paint:{'fill-color':['get','color'],'fill-opacity':.13}},
     {id:'alerts-line', type:'line', source:'alerts', paint:{'line-color':['get','color'],'line-width':1.6,'line-dasharray':[3,2],'line-opacity':.9}},
     {id:'tide-slab', type:'fill-extrusion', source:'omt', 'source-layer':'water', minzoom:8.5, filter:['==',['get','class'],'ocean'], layout:{visibility:'none'}, paint:{'fill-extrusion-color':'#3fb4ff','fill-extrusion-height':0,'fill-extrusion-base':0,'fill-extrusion-opacity':.32}},
@@ -385,7 +416,9 @@ const style = {
   ],
 };
 const OVERLAY_BEFORE = 'roads';
-const map = new maplibregl.Map({ container:'map', style, center:PLACES[0][1], zoom:PLACES[0][2], pitch:PLACES[0][3], bearing:PLACES[0][4], maxPitch:80, hash:true, attributionControl:false });
+let map;
+try { map = new maplibregl.Map({ container:'map', style, center:PLACES[0][1], zoom:PLACES[0][2], pitch:PLACES[0][3], bearing:PLACES[0][4], maxPitch:80, hash:'map', attributionControl:false }); }
+catch (err) { const b = $('#banner'); b.hidden = false; b.innerHTML = '<b>This browser could not start 3D graphics.</b><br>Streamwatch needs WebGL. Try a current version of Chrome, Safari, Edge, or Firefox, and check that hardware acceleration is on.'; $('#status').textContent = '3D graphics unavailable'; throw err; }
 window.map = map;
 map.addControl(new maplibregl.AttributionControl({compact:true}), 'bottom-right');
 map.addControl(new maplibregl.NavigationControl({visualizePitch:true}), 'bottom-right');
@@ -404,7 +437,7 @@ function addIcon(id){
 }
 
 map.once('style.load', () => {
-  S.ready = true; applyToggles(); loadGauges(); loadTides(); loadAlerts(); loadFavs(); layoutTL();
+  S.ready = true; applyToggles(); loadGauges(); loadTides(); loadAlerts(); loadFavs(); layoutTL(); applyShare(); if (!store.get('seen', false)) $('#welcome').hidden = false;
   setInterval(tickRefresh, REFRESH_MS);
   setTimeout(() => { if (S.src.gauges === 'err' && !['base', 'dem', 'hydro'].some(k => S.src[k] === 'ok')) showBanner(); }, 9000);
 });
@@ -492,6 +525,7 @@ async function loadTides(){
     S.tides.set(id, {id, kind:'tide', name:o.metadata?.name || 'Station ' + id, lat:+(o.metadata?.lat ?? lat), lon:+(o.metadata?.lon ?? lon), obs, pred, min:Math.min(...all), max:Math.max(...all), at:Date.now()}); ok++;
   }));
   setSrc('tides', ok || S.tides.size ? 'ok' : 'err'); render();
+  if (S.pending && S.tides.has(S.pending)) { const id = S.pending; S.pending = null; openTide(id, false); }
 }
 /* tide level at a moment: observed when we have it, predicted otherwise */
 function tideAt(s, t){ const lastObs = s.obs.length ? s.obs[s.obs.length - 1][0] : 0; if (lastObs && t <= lastObs + 45 * 60e3) { const v = at(s.obs, Math.min(t, lastObs)); if (v != null) return {v, obs:true}; } const v = at(s.pred, t); return v == null ? null : {v, obs:false}; }
@@ -648,7 +682,7 @@ async function openGauge(lid, fly, quiet){
   S.detail = {type:'gauge', kind, lid, meta, obs:raw.obs, fc:raw.fc};
   if (!raw.obs.stage.length && raw.obs.flow.length) S.measure = 'flow'; else if (!raw.obs.flow.length) S.measure = 'stage';
   if (fly && !g && isFinite(meta.latitude)) map.easeTo({center:[meta.longitude, meta.latitude], zoom:Math.max(map.getZoom(), 11.5), duration:900, padding:sheetPadding()});
-  renderDetail(); render();
+  renderDetail(); render(); if (kind === 'stream') traceShed(lid, meta.reachId);
 }
 function markSel(){ const id = S.sel || ''; map.getLayer('g-sel') && map.setFilter('g-sel', ['==', ['get', 'lid'], id]); map.getLayer('sel') && map.setFilter('sel', ['==', ['get', 'id'], id]); }
 const sheetPadding = () => innerWidth <= 760 ? {bottom:innerHeight * .5} : {right:420};
@@ -686,6 +720,7 @@ function renderDetail(){
   const imp = (meta.flood?.impacts || []).filter(i => i.statement).sort((a, b) => a.stage - b.stage);
   if (!res && imp.length) h += `<details><summary>What happens at each level (${imp.length})</summary>${imp.map(i => `<p><b>${i.stage} ft</b> ${esc(i.statement)}</p>`).join('')}</details>`;
   if (meta.upstreamLid || meta.downstreamLid) h += `<div class="hop">${meta.upstreamLid ? `<button data-lid="${esc(meta.upstreamLid)}">↑ Upstream gauge</button>` : ''}${meta.downstreamLid ? `<button data-lid="${esc(meta.downstreamLid)}">↓ Downstream gauge</button>` : ''}</div>`;
+  if (!res && meta.reachId && S.shed) h += '<p class="sub" id="shed-note">Tracing the watershed</p>';
   h += `<div class="links"><a href="https://water.noaa.gov/gauges/${encodeURIComponent(lid)}" target="_blank" rel="noopener">NOAA gauge page</a>${meta.usgsId ? `<a href="https://waterdata.usgs.gov/monitoring-location/USGS-${encodeURIComponent(meta.usgsId)}/" target="_blank" rel="noopener">USGS station ${esc(meta.usgsId)}</a>` : ''}</div>`;
   $('#g-body').innerHTML = h; syncSeg(); renderChart();
 }
@@ -694,7 +729,7 @@ document.addEventListener('click', e => { const m = e.target.closest('#seg-m but
 
 /* ================= tide detail ================= */
 async function openTide(id, fly){
-  const s = S.tides.get(id); if (!s) return; S.sel = 'tide:' + id; markSel(); openSheet('gauge'); $('#g-star').hidden = true;
+  const s = S.tides.get(id); if (!s) return; clearShed(); S.sel = 'tide:' + id; markSel(); openSheet('gauge'); $('#g-star').hidden = true;
   $('#g-name').textContent = s.name; $('#g-sub').textContent = `Tide station · NOAA ${id}`;
   if (S.range > 7) S.range = 7; S.detail = {type:'tide', s, hilo:null};
   if (fly) map.easeTo({center:[s.lon, s.lat], zoom:Math.max(map.getZoom(), 10.5), duration:900, padding:sheetPadding()});
@@ -806,18 +841,19 @@ function setBase(v){ S.base = v; const vis = (id, on) => map.getLayer(id) && map
   map.setPaintProperty('hillshade', 'hillshade-exaggeration', v === 'sat' ? .3 : .55); }
 function applyToggles(){ setBase(S.base); for (const id of ['alerts-fill', 'alerts-line']) map.setLayoutProperty(id, 'visibility', S.alerts ? 'visible' : 'none'); $$('[data-toggle]').forEach(b => b.classList.toggle('on', !!S[b.dataset.toggle])); }
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-toggle]'); if (t) { const k = t.dataset.toggle; S[k] = !S[k]; applyToggles(); if (k === 'alerts') loadAlerts(); if (k === 'tide' && S.tide) loadTides(); render(); return; }
+  const t = e.target.closest('[data-toggle]'); if (t) { const k = t.dataset.toggle; S[k] = !S[k]; applyToggles(); if (k === 'alerts') loadAlerts(); if (k === 'tide' && S.tide) loadTides(); if (k === 'shed') { if (!S.shed) clearShed(); else if (S.detail?.type === 'gauge' && S.detail.kind === 'stream') traceShed(S.detail.lid, S.detail.meta.reachId); } render(); return; }
   const c = e.target.closest('[data-group] .chip[data-v]'); if (c) { const grp = c.parentElement.dataset.group; $$(`[data-group="${grp}"] .chip[data-v]`).forEach(b => b.classList.toggle('on', b === c)); ({rain:setRain, nwm:setNWM, base:v => { setBase(v); render(); }})[grp](c.dataset.v); }
 });
 $('#exag').addEventListener('input', e => { const v = +e.target.value; map.setTerrain(v > 0 ? {source:'dem', exaggeration:v} : null); projCache = null; });
 
 /* ================= animation ================= */
 const DASH = [[0,4,3],[.5,4,2.5],[1,4,2],[1.5,4,1.5],[2,4,1],[2.5,4,.5],[3,4,0],[0,.5,3,3.5],[0,1,3,3],[0,1.5,3,2.5],[0,2,3,2],[0,2.5,3,1.5],[0,3,3,1],[0,3.5,3,.5]];
-let dashI = 0, lastDash = 0, lastPulse = 0, lastT = 0, userBusy = false;
+let shedI = 0, lastShed = 0, dashI = 0, lastDash = 0, lastPulse = 0, lastT = 0, userBusy = false;
 map.on('mousedown', () => userBusy = true); map.on('touchstart', () => userBusy = true); map.on('mouseup', () => userBusy = false); map.on('touchend', () => userBusy = false);
 function frame(t){
   if (!document.hidden && S.ready) {
     if (S.flow && S.base !== 'topo' && map.getZoom() >= 9 && t - lastDash > 100) { lastDash = t; dashI = (dashI + 1) % DASH.length; map.setPaintProperty('ww-flow', 'line-dasharray', DASH[dashI]); }
+    if (S.hasShed && t - lastShed > 90) { lastShed = t; shedI = (shedI + 1) % DASH.length; map.setPaintProperty('shedD-flow', 'line-dasharray', DASH[shedI]); }
     if (S.pulse && t - lastPulse > 110) { lastPulse = t; const p = (t % 1800) / 1800; map.setPaintProperty('g-halo', 'circle-radius', ['+', ['get', 'r'], 3 + 12 * p]); map.setPaintProperty('g-halo', 'circle-opacity', .45 * (1 - p)); }
     if (S.orbit && !userBusy && lastT) map.setBearing(map.getBearing() + (t - lastT) * .0025);
   }
@@ -850,8 +886,33 @@ map.on('click', e => {
   const al = S.alerts ? map.queryRenderedFeatures(e.point, {layers:['alerts-fill']}) : [];
   if (al.length) { const a = al[0].properties; new maplibregl.Popup({offset:8}).setLngLat(e.lngLat).setHTML(`<b>${esc(a.event)}</b><br>${esc(a.area)}${a.ends ? '<br><span style="color:var(--muted)">Until ' + esc(fmtT(a.ends)) + '</span>' : ''}`).addTo(map); }
 });
-function openSheet(name){ $$('.sheet').forEach(s => s.classList.toggle('open', s.id === 'sheet-' + name)); $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.sheet === name)); document.body.classList.toggle('sheet-open', !!name); if (name === 'list') renderList(); if (name === 'places') renderFavs(); if (name !== 'gauge') { S.sel = null; S.detail = null; markSel(); } requestAnimationFrame(drawSpark); }
-$('#nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) openSheet(b.classList.contains('on') ? null : b.dataset.sheet); });
+function openSheet(name){ $$('.sheet').forEach(s => s.classList.toggle('open', s.id === 'sheet-' + name)); $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.sheet === name)); document.body.classList.toggle('sheet-open', !!name); if (name === 'list') renderList(); if (name === 'places') renderFavs(); if (name !== 'gauge') { S.sel = null; S.detail = null; markSel(); clearShed(); } requestAnimationFrame(drawSpark); }
+$('#nav').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'share') return doShare(); openSheet(b.classList.contains('on') ? null : b.dataset.sheet); });
+
+/* ================= watershed trace (USGS NLDI) ================= */
+const NLDI = 'https://api.water.usgs.gov/nldi/linked-data/comid/';
+function clearShed(){ S.hasShed = false; for (const id of ['shedB', 'shedU', 'shedD']) map.getSource(id)?.setData(fc0); }
+async function traceShed(lid, comid){
+  clearShed(); if (!S.shed || !comid) return; const note = t => { const el = $('#shed-note'); if (el) el.textContent = t; };
+  const [b, u, d] = await Promise.allSettled([getJSON(`${NLDI}${encodeURIComponent(comid)}/basin?f=json`), getJSON(`${NLDI}${encodeURIComponent(comid)}/navigation/UT/flowlines?f=json&distance=200`), getJSON(`${NLDI}${encodeURIComponent(comid)}/navigation/DM/flowlines?f=json&distance=400`)]);
+  if (S.sel !== lid || !S.shed) return; const ok = r => r.status === 'fulfilled' && r.value?.features?.length;
+  if (ok(b)) map.getSource('shedB').setData(b.value); if (ok(u)) map.getSource('shedU').setData(u.value); if (ok(d)) { map.getSource('shedD').setData(d.value); S.hasShed = true; }
+  note(ok(b) || ok(u) || ok(d) ? `Watershed highlighted${ok(u) ? ': ' + u.value.features.length.toLocaleString() + ' upstream stream segments feed this gauge' : ''}. The gold line follows the water downstream.` : 'No watershed trace is available for this gauge.');
+}
+
+/* ================= share a moment ================= */
+const hashParams = () => new URLSearchParams(location.hash.slice(1));
+let toastT; function toast(html, ms = 3200){ const t = $('#toast'); t.innerHTML = html; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, ms); }
+function shareURL(){ const p = hashParams(); p.delete('t'); p.delete('g'); if (S.t != null) p.set('t', Math.round(S.t / 60000)); if (S.sel) p.set('g', S.sel); return location.origin + location.pathname + '#' + p.toString().replace(/%2F/g, '/').replace(/%3A/g, ':'); }
+async function doShare(){ const url = shareURL(), what = S.t != null ? 'this moment' : 'this view'; try { await navigator.clipboard.writeText(url); toast(`Link to ${what} copied`); } catch { toast(`Copy this link to ${what}<input readonly value="${esc(url)}" onfocus="this.select()">`, 12000); } }
+function applyShare(){
+  const p = hashParams(), t = +p.get('t') * 60000, g = p.get('g');
+  if (t) { const dh = (t - Date.now()) / HOUR; if (dh >= -BACK_H && dh <= FWD_H) { rng.value = dh; setTime(+rng.value); } else toast('That shared moment is outside the timeline now. Showing live.', 5000); }
+  if (g) { if (g.startsWith('tide:')) S.pending = g.slice(5); else openGauge(g, false); }
+  if (t || g) { p.delete('t'); p.delete('g'); history.replaceState(null, '', location.pathname + '#' + p.toString().replace(/%2F/g, '/')); }
+}
+$('#welcome-go').addEventListener('click', () => { $('#welcome').hidden = true; store.set('seen', true); });
+$('.brand').addEventListener('click', () => $('#welcome').hidden = false);
 document.addEventListener('click', e => { if (e.target.closest('[data-close]')) openSheet(null); });
 addEventListener('keydown', e => { if (e.key === 'Escape') openSheet(null); if (e.key === ' ' && e.target === document.body) { e.preventDefault(); togglePlay(); } });
 $('#headline').addEventListener('click', () => openSheet('list'));
