@@ -180,6 +180,9 @@ details p b{color:var(--text);font-family:var(--num);font-weight:500}
 .cities a{font-family:var(--num);font-size:12.5px;color:var(--text);text-decoration:none}
 .cities a:hover{text-decoration:underline}
 .cities span{color:var(--text)}
+.cities i{font-style:normal;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.cities em{font-style:normal;font-size:12.5px;color:var(--dim)}
+#h-body{scrollbar-width:thin;scrollbar-color:rgba(140,170,190,.35) transparent}
 .help .act{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:14.5px}
 .help .act a{border:1px solid var(--line);border-radius:999px;padding:5px 12px;text-decoration:none;color:var(--text)}
 .help .act a.tel{font-family:var(--num);border-color:var(--water)}
@@ -1065,27 +1068,39 @@ const HELP = [
     {t:'Free sandbags', d:'Valley Water and city yards stock free filled sandbags for county residents.', url:'https://www.valleywater.org/floodready'}]},
   {name:'Alameda County', boxes:[[-122.13, 37.45, -121.47, 37.6], [-122.2, 37.6, -121.47, 37.72], [-122.34, 37.72, -122.11, 37.8], [-122.34, 37.8, -122.2, 37.91]], items:[
     {t:'Oakland: flooding and blocked drains', d:'OAK311. Flooding counts as urgent, so call. Other reports can go online or through the OAK 311 app.', tel:['311', '510-615-5566'], url:'https://www.oaklandca.gov/services/oak311'},
+    {t:'Street flooding and blocked storm drains, by city', d:'From each city\'s own storm page. Berkeley also answers at 311. Fremont\'s after-hours line is the police non-emergency desk.', cities:[
+      ['Berkeley', '510-981-6620', ''], ['Fremont', '510-979-5700', '510-790-6800 ext. 3'], ['Hayward', '', '510-293-7272'], ['Oakland', '510-615-5566', '510-615-5566']]},
     {t:'Unincorporated Alameda County', d:'County Public Works during business hours. For after-hours emergencies, call 510-667-7721.', tel:['510-670-5500', '510-667-7721'], url:'https://www.acpwa.org/'}, CITY]},
   {name:'San Mateo County', boxes:[[-122.53, 37.1, -122.08, 37.705]], items:[
-    {t:'Unincorporated areas: storm drain overflows and road problems', d:'Report through the online forms on the San Mateo County Public Works site.', url:'https://www.smcgov.org/publicworks'},
+    {t:'Unincorporated areas: storm drain overflows and road problems', d:'San Mateo County Public Works emergency line, answered 24 hours. Routine reports can go through the online forms.', tel:['650-363-4100'], url:'https://www.smcgov.org/publicworks/storm-preparedness'},
+    {t:'Street flooding and blocked storm drains, by city', d:'From each city\'s own storm page. Redwood City\'s after-hours line is its dispatch center.', cities:[
+      ['Redwood City', '650-780-7464', '650-780-7118'], ['San Carlos', '650-802-4140', ''], ['San Mateo', '650-522-7300', '']]},
     {t:'Free sandbags', d:'Unincorporated residents can pick up 15 pre-made sandbags per winter season at four county corporation yards, or fill their own from sand and bag supplies that are open around the clock.', url:'https://www.smcgov.org/publicworks/sandbags'}, CITY]},
   {name:'Marin County', boxes:[[-123.03, 37.82, -122.44, 38.16]], items:[
+    {t:'Flooded roads and blocked storm drains, by town', d:'City and town hall lines from Marin County\'s reporting guide. San Rafael\'s number is its 24-hour dispatch. Unincorporated communities report through FixItMarin on the same page.', url:'https://www.marincounty.gov/how-do-i/report-flooding', cities:[
+      ['Belvedere', '415-435-3838', ''], ['Fairfax', '415-453-1584', ''], ['Larkspur', '415-927-5110', ''], ['Mill Valley', '415-388-4033', ''], ['Novato', '415-899-8900', ''], ['Ross', '415-453-1453', ''], ['San Anselmo', '415-258-4616', ''], ['San Rafael', '', '415-485-3000'], ['Sausalito', '415-289-4100', ''], ['Tiburon', '415-435-7373', '']]},
     {t:'Find emergency sandbags', d:'Marin County\'s sandbag finder.', url:'https://emergency.marincounty.gov/find-emergency-sandbags'},
     {t:'Storm and flood preparedness', d:'Ready Marin\'s guide to preparing for specific hazards, from the county emergency portal.', url:'https://readymarin.marincounty.gov/plan-prepare/prepare-specific-hazards'}, CITY]},
   {name:'Napa County', boxes:[[-122.42, 38.15, -122.17, 38.42], [-122.52, 38.42, -122.1, 38.56], [-122.66, 38.56, -122.2, 38.72]], items:[
-    {t:'Flood control district', d:'Napa County Flood Control and Water Conservation District.', tel:['707-259-8600'], url:'https://www.napacounty.gov/1074/Flood-District'}, CITY]},
+    {t:'Flood control district', d:'Napa County Flood Control and Water Conservation District.', tel:['707-259-8600'], url:'https://www.napacounty.gov/1074/Flood-District'},
+    {t:'City of Napa: drainage problems', d:'The city\'s drainage program takes complaints by phone.', tel:['707-257-9520'], url:'https://www.cityofnapa.org/700/Drainage-Program'}, CITY]},
   {name:'Sonoma County', boxes:[[-123.55, 38.16, -122.34, 38.86]], items:[
     {t:'Flood information', d:'Call 2-1-1 or text your ZIP code to 898-211. SoCo Emergency posts winter storm updates.', tel:['211'], url:'https://socoemergency.org/emergency/winter-storms/'},
-    {t:'Streams and flood control channels', d:'Sonoma Water operations desk, staffed 24 hours.', tel:['707-523-1070'], url:'https://www.sonomawater.org/'}, CITY]},
+    {t:'Streams and flood control channels', d:'Sonoma Water operations desk, staffed 24 hours.', tel:['707-523-1070'], url:'https://www.sonomawater.org/'},
+    {t:'Santa Rosa: street flooding', d:'Public Works during business hours, then the after-hours and weekend line. Crews respond to flooding around the clock during storms.', tel:['707-543-3800', '707-543-3805'], url:'https://www.srcity.org/2494/Storm-Drain-Maintenance'}, CITY]},
   {name:'Solano County', boxes:[[-122.33, 38.045, -121.59, 38.17], [-122.14, 38.17, -121.59, 38.54]], items:[
+    {t:'Vallejo: flooded streets and storm drains', d:'Vallejo Flood and Wastewater District hotline, answered 24 hours. Choose option 3 to report flooding.', tel:['707-644-8949'], url:'https://www.vallejowastewater.org/166/Emergencies'},
     {t:'Emergency updates', d:'Solano County\'s emergency information page.', url:'https://www.solanocounty.gov/emergencies'},
     {t:'Alert Solano', d:'Sign up for the county\'s emergency alerts.', url:'https://www.solanocounty.gov/government/office-emergency-services/alert-solano'}, CITY]},
   {name:'Contra Costa County', boxes:[[-122.44, 37.72, -121.53, 38.04]], items:[
-    {t:'Unincorporated areas: flooding, drainage, and road problems', d:'County Public Works, Monday to Thursday 7 a.m. to 5 p.m. and Friday 7 a.m. to 4 p.m.', tel:['925-313-2000'], url:'https://www.contracosta.ca.gov/227/Public-Works'}, CITY]},
+    {t:'Unincorporated areas: flooding, drainage, and road problems', d:'County Public Works, Monday to Thursday 7 a.m. to 5 p.m. and Friday 7 a.m. to 4 p.m.', tel:['925-313-2000'], url:'https://www.contracosta.ca.gov/227/Public-Works'},
+    {t:'Street flooding and blocked storm drains, by city', d:'From each city\'s own site. Concord takes reports of serious flooding at police dispatch. Richmond\'s storm drains are maintained by Veolia Water.', cities:[
+      ['Antioch', '925-779-6950', '925-778-2441'], ['Concord', '', '925-671-3333'], ['Pittsburg', '925-252-4936', ''], ['Richmond', '510-412-2001', ''], ['Walnut Creek', '925-943-5854', '925-943-5844']]}, CITY]},
 ];
+function telA(n){ return n ? `<a href="tel:${n.replace(/\D/g, '').slice(0, 10)}">${esc(n)}</a>` : '<em></em>'; }
 function helpArea(){ const c = map.getCenter(); return HELP.find(a => a.boxes.some(b => c.lng >= b[0] && c.lng <= b[2] && c.lat >= b[1] && c.lat <= b[3])); }
 function renderHelp(){
-  if (!$('#sheet-help').classList.contains('open')) return; const a = helpArea(), row = it => `<div class="help"><b>${esc(it.t)}</b><p>${esc(it.d)}</p>${it.cities ? `<div class="cities">${it.cities.map(c => `<span>${esc(c[0])}</span><a href="tel:${c[1].replace(/\D/g, '')}">${c[1]}</a><a href="tel:${c[2].replace(/\D/g, '')}">${c[2] === c[1] ? 'same' : c[2]}</a>`).join('')}</div>` : ''}<div class="act">${(it.tel || []).map(n => `<a class="tel" href="tel:${n.replace(/\D/g, '')}">${esc(n)}</a>`).join('')}${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">Open page</a>` : ''}</div></div>`;
+  if (!$('#sheet-help').classList.contains('open')) return; const a = helpArea(), row = it => `<div class="help"><b>${esc(it.t)}</b><p>${esc(it.d)}</p>${it.cities ? `<div class="cities"><i></i><i>Call</i><i>After hours</i>${it.cities.map(c => `<span>${esc(c[0])}</span>${telA(c[1])}${c[2] === c[1] ? '<em>same</em>' : telA(c[2])}`).join('')}</div>` : ''}<div class="act">${(it.tel || []).map(n => `<a class="tel" href="tel:${n.replace(/\D/g, '')}">${esc(n)}</a>`).join('')}${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">Open page</a>` : ''}</div></div>`;
   $('#h-title').textContent = a ? 'Local help: ' + a.name : 'Local help';
   const common = [{t:'Official forecasts and warnings', d:a ? 'National Weather Service, San Francisco Bay Area office.' : 'National Weather Service. Enter a city or ZIP code for the local forecast office.', url:a ? 'https://www.weather.gov/mtr/' : 'https://www.weather.gov/'}];
   $('#h-body').innerHTML = (a ? a.items.map(row).join('') : '<div class="help"><b>No local list for this spot yet</b><p>Verified contacts cover all nine Bay Area counties. Elsewhere, use your city\'s public works line for blocked storm drains.</p></div>') + common.map(row).join('') + `<p class="sub" style="margin-top:14px">If anyone is in danger, call 911.${a ? ' Contacts checked against each agency\'s website on ' + HELP_CHECKED + '.' : ''}</p>`;
