@@ -108,6 +108,13 @@ a{color:var(--accent)}
 }
 
 h3{font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:20px 0 8px}
+#q{width:100%;box-sizing:border-box;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--text);font:inherit;font-size:15.5px;outline:none;margin:4px 0 12px;-webkit-appearance:none;appearance:none}
+#q:focus{border-color:var(--water)}
+#q-res:not(:empty){margin-bottom:16px}
+#q-res button{display:flex;justify-content:space-between;align-items:baseline;gap:12px;width:100%;box-sizing:border-box;text-align:left;padding:9px 2px;border-bottom:1px solid var(--line);font-size:15px;cursor:pointer}
+#q-res button:hover{background:rgba(255,255,255,.05)}
+#q-res button span{color:var(--muted);font-size:12.5px;white-space:nowrap}
+#q-res h3{margin:10px 0 2px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{padding:8px 12px;border-radius:999px;border:1px solid var(--line);font-size:14.5px;font-weight:500;background:rgba(255,255,255,.03)}
 .chip:hover{background:rgba(255,255,255,.08)}
@@ -180,8 +187,8 @@ details p b{color:var(--text);font-family:var(--num);font-weight:500}
 .cities a{font-family:var(--num);font-size:12.5px;color:var(--text);text-decoration:none}
 .cities a:hover{text-decoration:underline}
 .cities span{color:var(--text)}
-.cities i{font-style:normal;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
-.cities em{font-style:normal;font-size:12.5px;color:var(--dim)}
+.cities i{font-style:normal;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.cities em{font-style:normal;font-size:12.5px;color:var(--muted)}
 #h-body{scrollbar-width:thin;scrollbar-color:rgba(140,170,190,.35) transparent}
 .help .act{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:14.5px}
 .help .act a{border:1px solid var(--line);border-radius:999px;padding:5px 12px;text-decoration:none;color:var(--text)}
@@ -222,7 +229,7 @@ details p b{color:var(--text);font-family:var(--num);font-weight:500}
   <div id="nav">
     <button data-sheet="list">Gauges</button>
     <button data-sheet="layers">Layers</button>
-    <button data-sheet="places">Places</button>
+    <button data-sheet="places">Search</button>
     <button data-sheet="help">Help</button>
     <button id="share">Share</button>
   </div>
@@ -292,8 +299,10 @@ details p b{color:var(--text);font-family:var(--num);font-weight:500}
   <div class="src" id="src"></div>
 </div></aside>
 
-<aside class="sheet" id="sheet-places"><header><div style="flex:1"><h2>Places</h2><p>Jump anywhere in the country, then zoom in</p></div><button class="x" data-close aria-label="Close">×</button></header>
+<aside class="sheet" id="sheet-places"><header><div style="flex:1"><h2>Search and places</h2><p>Find a creek, city, or gauge, or jump anywhere in the country</p></div><button class="x" data-close aria-label="Close">×</button></header>
 <div class="body">
+  <input id="q" type="search" placeholder="Search a creek, river, city, or gauge" autocomplete="off" spellcheck="false" aria-label="Search">
+  <div id="q-res"></div>
   <div class="chips" id="places" style="margin-top:4px"></div>
   <h3>Favorites</h3>
   <div id="favs"></div>
@@ -1156,9 +1165,42 @@ function applyShare(){
 $('#welcome-go').addEventListener('click', () => { $('#welcome').hidden = true; store.set('seen', true); });
 $('.brand').addEventListener('click', () => $('#welcome').hidden = false);
 document.addEventListener('click', e => { if (e.target.closest('[data-close]')) openSheet(null); });
-addEventListener('keydown', e => { if (e.key === 'Escape') openSheet(null); if (e.key === ' ' && e.target === document.body) { e.preventDefault(); togglePlay(); } });
+addEventListener('keydown', e => { if (e.key === '/' && !/INPUT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); openSheet('places'); setTimeout(() => $('#q').focus(), 60); } if (e.key === 'Escape') openSheet(null); if (e.key === ' ' && e.target === document.body) { e.preventDefault(); togglePlay(); } });
 $('#headline').addEventListener('click', () => openSheet('list'));
 $('#alertpill').addEventListener('click', () => { S.alerts = !S.alerts; applyToggles(); map.getSource('alerts')?.setData(S.alerts ? {type:'FeatureCollection', features:S.alertFeats} : fc0); alertPill(); });
+/* ================= search ================= */
+const PHOTON = 'https://photon.komoot.io/api/';
+let qRun = 0, qT, qHits = [];
+const milesBetween = (a, b) => { const r = Math.PI / 180, h = Math.sin((b[1] - a[1]) * r / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin((b[0] - a[0]) * r / 2) ** 2; return 7917.6 * Math.asin(Math.sqrt(h)); };
+const awayText = m => m < 1.5 ? 'right here' : m < 10 ? m.toFixed(1) + ' mi away' : Math.round(m).toLocaleString() + ' mi away';
+function fitBox(b){ map.fitBounds([[b[0], b[1]], [b[2], b[3]]], {padding:{top:110, bottom:150, left:60, right:innerWidth > 760 ? 440 : 60}, maxZoom:13, duration:2200, essential:true}); }
+/* Group a waterway's segments into one entry per stream, so a name shared by creeks in different places shows up as separate results. */
+function clusterWaterways(feats){
+  let cl = []; for (const f of feats) { const name = f.properties?.name; if (!name || !f.geometry) continue; const lines = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates || []; let b = [180, 90, -180, -90]; for (const l of lines) for (const p of l) { b = [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])]; } if (b[0] <= b[2]) cl.push({name, b}); }
+  const near = (x, y) => x.name === y.name && x.b[0] - .3 <= y.b[2] && y.b[0] - .3 <= x.b[2] && x.b[1] - .3 <= y.b[3] && y.b[1] - .3 <= x.b[3];
+  for (let merged = true; merged;) { merged = false; outer: for (let i = 0; i < cl.length; i++) for (let j = i + 1; j < cl.length; j++) if (near(cl[i], cl[j])) { const a = cl[i].b, c = cl[j].b; cl[i].b = [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[2], c[2]), Math.max(a[3], c[3])]; cl.splice(j, 1); merged = true; break outer; } }
+  return cl;
+}
+const waterwayQuery = (q, box) => getJSON(FLOWLINES + '?f=geojson&where=' + encodeURIComponent(`UPPER(name) LIKE '${q}%'`) + '&outFields=name&returnGeometry=true&outSR=4326&maxAllowableOffset=0.02&geometryPrecision=3&resultRecordCount=600' + (box ? `&geometry=${box.map(v => v.toFixed(2)).join(',')}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects` : ''));
+function paintSearch(st){
+  const sec = (title, rows, busy) => rows && rows.length ? `<h3>${title}</h3>` + rows.map(r => `<button data-hit="${qHits.push(r.go) - 1}"><b>${esc(r.t)}</b><span>${esc(r.d)}</span></button>`).join('') : busy ? `<h3>${title}</h3><p class="sub">Searching</p>` : '';
+  qHits = []; let h = sec('Gauges on the map', st.gauges) + sec('Waterways', st.water, st.water === null) + sec('Places', st.places, st.places === null);
+  if (st.places && st.places.length) h += '<p class="sub" style="margin-top:8px">Place search by Photon, using OpenStreetMap.</p>';
+  $('#q-res').innerHTML = h || '<p class="sub">Nothing by that name. Try the start of a creek or city name.</p>';
+}
+function runSearch(q){
+  const run = ++qRun, c = map.getCenter(), here = [c.lng, c.lat]; q = q.trim(); if (q.length < 2) { qHits = []; $('#q-res').innerHTML = ''; return; }
+  const lc = q.toLowerCase(), dist = p => milesBetween(here, p), st = {water:q.length >= 3 ? null : [], places:q.length >= 3 ? null : []};
+  st.gauges = [...S.gauges.values()].filter(g => g.name.toLowerCase().includes(lc) || g.lid.toLowerCase() === lc).sort((a, b) => dist([a.lon, a.lat]) - dist([b.lon, b.lat])).slice(0, 5).map(g => ({t:g.kind === 'res' ? shortName(g.name) : g.name, d:(g.kind === 'res' ? 'Reservoir' : 'Gauge') + ' · ' + awayText(dist([g.lon, g.lat])), go:() => openGauge(g.lid, true)}));
+  paintSearch(st); if (q.length < 3) return;
+  const safe = q.replace(/[^A-Za-z0-9 .\-]/g, '').toUpperCase(), toRows = d => clusterWaterways(d.features || []).map(k => ({k, m:dist([Math.max(k.b[0], Math.min(k.b[2], here[0])), Math.max(k.b[1], Math.min(k.b[3], here[1]))])})).sort((a, b) => a.m - b.m).slice(0, 5).map(({k, m}) => ({t:k.name, d:awayText(m), go:() => { if (!S.rivers) { S.rivers = true; applyToggles(); } fitBox(k.b); }}));
+  (safe.length >= 3 ? waterwayQuery(safe, [here[0] - 2.5, here[1] - 2, here[0] + 2.5, here[1] + 2]).then(d => (d.features || []).length ? d : waterwayQuery(safe)).then(toRows) : Promise.resolve([])).catch(() => []).then(rows => { if (run === qRun) { st.water = rows; paintSearch(st); } });
+  getJSON(`${PHOTON}?q=${encodeURIComponent(q)}&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}&limit=8&lang=en&osm_tag=place`).then(d => { const seen = new Set(); return (d.features || []).filter(f => f.properties?.countrycode === 'US' && f.properties.name && f.geometry?.coordinates).filter(f => { const k = f.properties.name + '|' + f.properties.state + '|' + (f.properties.county || ''); return seen.has(k) ? false : seen.add(k); }).slice(0, 5).map(f => { const p = f.properties, xy = f.geometry.coordinates, e = p.extent, kind = {city:'City', town:'Town', village:'Village', hamlet:'Community', county:'County', state:'State', suburb:'Neighborhood', neighbourhood:'Neighborhood', locality:'Locality'}[p.osm_value] || 'Place';
+      return {t:p.name, d:[kind, p.state, awayText(dist(xy))].filter(Boolean).join(' · '), go:() => e && Math.abs(e[2] - e[0]) < 4 ? fitBox([e[0], e[3], e[2], e[1]]) : map.flyTo({center:xy, zoom:p.osm_value === 'state' ? 6.5 : 12, duration:2200, essential:true})}; }); }).catch(() => []).then(rows => { if (run === qRun) { st.places = rows; paintSearch(st); } });
+}
+$('#q').addEventListener('input', e => { clearTimeout(qT); const v = e.target.value; qT = setTimeout(() => runSearch(v), 420); });
+$('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { const b = $('#q-res button'); if (b) b.click(); else { clearTimeout(qT); runSearch(e.target.value); } } e.stopPropagation(); });
+$('#q-res').addEventListener('click', e => { const b = e.target.closest('[data-hit]'); if (!b) return; const go = qHits[+b.dataset.hit]; if (innerWidth <= 760) openSheet(null); go && go(); });
 $('#places').innerHTML = PLACES.map((p, i) => `<button class="chip" data-place="${i}">${esc(p[0])}</button>`).join('') + '<button class="chip" data-place="me">Near me</button>';
 $('#places').addEventListener('click', e => { const b = e.target.closest('[data-place]'); if (!b) return; if (b.dataset.place === 'me') { geo.trigger(); } else { const p = PLACES[+b.dataset.place]; map.flyTo({center:p[1], zoom:p[2], pitch:p[3], bearing:p[4], duration:2600, essential:true}); } if (innerWidth <= 760) openSheet(null); });
 
