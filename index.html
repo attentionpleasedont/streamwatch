@@ -239,7 +239,7 @@ details p b{color:var(--text);font-family:var(--num);font-weight:500}
   <span><i class="ring"></i>Forecast peak</span>
   <span><i class="sq"></i>Reservoir</span>
   <span><i class="di"></i>Tide</span>
-  <span class="cred">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · Data NOAA, USGS</span>
+  <span class="cred">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · Data NOAA, USGS, Valley Water</span>
 </div>
 
 <div id="tl">
@@ -328,6 +328,7 @@ const QPF = 'https://mapservices.weather.noaa.gov/vector/rest/services/precip/wp
 const NWM = 'https://maps.water.noaa.gov/server/rest/services/nwm/';
 const USGS_BASE = 'https://basemap.nationalmap.gov/arcgis/rest/services/';
 const ALERTS = 'https://api.weather.gov/alerts/active?status=actual&event=' + ['Flood Warning','Flash Flood Warning','Flood Advisory','Flood Watch','Flash Flood Watch'].map(encodeURIComponent).join(',');
+const VW = 'https://alertdata.valleywater.org', VW_BOX = [-122.3, 36.85, -121.15, 37.55];   // Valley Water's public sensor feed, Santa Clara County
 const REFRESH_MS = 5 * 60 * 1000, HOUR = 3600e3, BACK_H = 168, FWD_H = 120;
 const arc = (svc, layers) => svc + '/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=512,512&dpi=96&format=png32&transparent=true&f=image' + (layers != null ? '&layers=show:' + layers : '');
 /* Reservoir capacities in acre-feet, matched by name. Sources: Valley Water fact sheets; SFPUC for Calaveras. */
@@ -489,13 +490,13 @@ function addIcon(id){
 
 map.once('style.load', () => {
   { const L = map.getStyle().layers.find(l => l.id === 'g-label'); map.addLayer({...L, id:'g-label2', minzoom:12.3, filter:['==',['get','nt'],0]}); for (const id of ['g-label', 'g-label2']) map.setPaintProperty(id, 'text-opacity', ['interpolate',['linear'],['zoom'], id === 'g-label' ? 10.8 : 12.3, 0, id === 'g-label' ? 11.3 : 12.8, 1]); }
-  S.ready = true; applyToggles(); loadGauges(); loadTides(); loadAlerts(); loadFavs(); layoutTL(); loadRivers(); { const c = map.getCenter(); rainAt(c.lng, c.lat).then(r => { S.rainHere = r; buildFacts(); }); } applyShare(); if (!store.get('seen', false)) $('#welcome').hidden = false;
+  S.ready = true; applyToggles(); loadGauges(); loadVW(); loadTides(); loadAlerts(); loadFavs(); layoutTL(); loadRivers(); { const c = map.getCenter(); rainAt(c.lng, c.lat).then(r => { S.rainHere = r; buildFacts(); }); } applyShare(); if (!store.get('seen', false)) $('#welcome').hidden = false;
   setInterval(tickRefresh, REFRESH_MS);
   setTimeout(() => { const a = document.querySelector('.maplibregl-ctrl-attrib'); if (a) { a.classList.remove('maplibregl-compact-show'); a.removeAttribute('open'); } }, 2500);
   setTimeout(() => { if (S.src.gauges === 'err' && !['base', 'dem', 'hydro'].some(k => S.src[k] === 'ok')) showBanner(); }, 9000);
 });
 let zoomRedraw = 0; map.on('zoom', () => { const n = performance.now(); if (n - zoomRedraw > 180) { zoomRedraw = n; render(); } });
-let moveTimer; map.on('moveend', () => { clearTimeout(moveTimer); moveTimer = setTimeout(() => { loadGauges(); loadTides(); loadRivers(); if (map.getZoom() >= 7) { const c = map.getCenter(); rainAt(c.lng, c.lat).then(r => { S.rainHere = r; buildFacts(); }); } renderHelp(); render(); if (S.t != null) loadHistory(); }, 350); });
+let moveTimer; map.on('moveend', () => { clearTimeout(moveTimer); moveTimer = setTimeout(() => { loadGauges(); loadVW(); loadTides(); loadRivers(); if (map.getZoom() >= 7) { const c = map.getCenter(); rainAt(c.lng, c.lat).then(r => { S.rainHere = r; buildFacts(); }); } renderHelp(); render(); if (S.t != null) loadHistory(); }, 350); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - S.lastLoad > REFRESH_MS) tickRefresh(); });
 function showBanner(){ const b = $('#banner'); b.hidden = false; b.innerHTML = '<b>Live data is blocked in this viewer.</b><br>Open this file in Chrome, Safari, Edge, or Firefox, or put it on any website, and the map and gauges will load.'; }
 
@@ -512,9 +513,25 @@ async function loadGauges(){
   try {
     const d = await getJSON(`${NWPS}/gauges?bbox.xmin=${w.toFixed(4)}&bbox.ymin=${s.toFixed(4)}&bbox.xmax=${e.toFixed(4)}&bbox.ymax=${n.toFixed(4)}&srid=EPSG_4326`, gaugeAbort.signal);
     for (const g of d.gauges || []) ingest(g);
+    ingestVW();
     if (S.gauges.size > 4000) { const keep = [...S.gauges.values()].sort((a, b) => dist2(a, c) - dist2(b, c)).slice(0, 2500); S.gauges = new Map(keep.map(g => [g.lid, g])); }
     S.lastLoad = Date.now(); setSrc('gauges', 'ok'); saveHist(); render();
   } catch (err) { if (err.name === 'AbortError') return; console.warn(err); setSrc('gauges', 'err'); $('#live').className = 'err'; $('#status').textContent = 'Gauge feed unreachable'; }
+}
+/* Valley Water publishes every one of its reservoirs, including the ones NOAA does not carry. A reservoir NOAA already has keeps its NOAA entry. */
+async function loadVW(){
+  const b = map.getBounds(); if (map.getZoom() < 7.5 || b.getEast() < VW_BOX[0] || b.getWest() > VW_BOX[2] || b.getNorth() < VW_BOX[1] || b.getSouth() > VW_BOX[3]) return;
+  if (S.vwT && Date.now() - S.vwT < REFRESH_MS - 20000) return; S.vwT = Date.now();
+  try { S.vw = await getJSON(VW + '/sensor/current'); ingestVW(); setSrc('vw', 'ok', 'Santa Clara County reservoirs and rain gauges: Valley Water'); render(); } catch (err) { S.vwT = 0; console.warn(err); setSrc('vw', 'err', 'Santa Clara County reservoirs and rain gauges: Valley Water'); }
+}
+function ingestVW(){
+  const d = S.vw; if (!d) return; const noaa = [...S.gauges.values()].filter(g => g.kind === 'res' && !g.vw);
+  for (const r of d.reservoirs || []) { const lid = 'VW' + r.gageId, lat = +r.latitude, lon = +r.longitude; if (!isFinite(lat) || !isFinite(lon) || r.value == null) continue;
+    const cap = r.th1_rated > 0 ? Math.round(r.th1_rated) : null, twin = noaa.find(g => Math.abs(g.lat - lat) < .02 && Math.abs(g.lon - lon) < .025);
+    if (twin) { if (!twin.cap && cap) twin.cap = cap; if (S.sel !== lid) S.gauges.delete(lid); continue; }
+    const time = Date.parse(r.timestamp), stale = !isFinite(time) || Date.now() - time > 12 * HOUR;
+    S.gauges.set(lid, {lid, vw:true, kind:'res', name:String(r.name || lid).replace(/\s*\(.*\)\s*$/, ''), lat, lon, stage:+r.value, flow:r.rating != null ? +r.rating : null, fstage:null, fflow:null, time:isFinite(time) ? time : null, cat:stale || r.status !== 'Active' ? 'offline' : 'not_defined', hasF:false, fcat:null, cap, trend:0}); }
+  S.rainGauges = (d.precipitation || []).filter(p => p.status === 'Active' && isFinite(p.latitude) && p.precip24Hr != null).map(p => ({name:p.name, lat:+p.latitude, lon:+p.longitude, h1:+p.precip1Hr || 0, h24:+p.precip24Hr || 0, season:+p.precipYtd || 0}));
 }
 const dist2 = (g, c) => (g.lon - c.lng) ** 2 + (g.lat - c.lat) ** 2;
 function ingest(g){
@@ -688,6 +705,8 @@ function buildFacts(){
   const rs = v.filter(g => g.kind === 'res' && g.flow > 0 && g.cat !== 'offline'); if (rs.length) { out.push([`${Math.round(rs.reduce((a, g) => a + g.flow, 0)).toLocaleString()} acre-feet stored in ${rs.length} reservoirs in view`, list]); const full = rs.filter(g => g.cap).sort((a, b) => b.flow / b.cap - a.flow / a.cap)[0]; if (full) out.push([`Fullest reservoir: ${shortName(full.name)} at ${Math.round(full.flow / full.cap * 100)}%`, () => openGauge(full.lid, true)]); }
   const c = map.getCenter(), ts = tidesInView().sort((a, b) => (a.lon - c.lng) ** 2 + (a.lat - c.lat) ** 2 - (b.lon - c.lng) ** 2 - (b.lat - c.lat) ** 2)[0];
   if (ts) { const cur = tideAt(ts, T), p0 = at(ts.pred, T), p1 = at(ts.pred, T + 20 * 60e3); if (cur) out.push([`Tide at ${ts.name}: ${cur.v.toFixed(1)} feet${p0 != null && p1 != null ? (p1 > p0 ? ' and rising' : ' and falling') : ''}`, () => openTide(ts.id, true)]); }
+  if (S.t == null && S.rainGauges?.length) { const bb = map.getBounds(), wet = S.rainGauges.filter(p => bb.contains([p.lon, p.lat])).sort((a, b) => b.h24 - a.h24)[0];
+    if (wet && wet.h24 >= .05) out.push([`Wettest rain gauge in view: ${wet.name}, ${wet.h24.toFixed(2)} inches in 24 hours${wet.h1 >= .05 ? ', ' + wet.h1.toFixed(2) + ' in the past hour' : ''}`, () => { map.easeTo({center:[wet.lon, wet.lat], zoom:Math.max(map.getZoom(), 11.5), duration:900}); pickRain('p24'); }]); }
   if (S.rainHere?.d7 != null) out.push([`Rain at the center of this view: ${inches(S.rainHere.d7)} in the past 7 days`, () => pickRain('p7d')]);
   const fl = st.filter(g => g.fcat && CAT[g.fcat].sev >= 2).length; if (fl) out.push([`${fl} ${fl === 1 ? 'gauge is' : 'gauges are'} forecast to reach flood stage`, list]);
   S.facts = out; const el = $('#fact'); if (el && !el.textContent && out.length) { factI = 0; el.textContent = out[0][0] + ' ›'; }
@@ -722,8 +741,10 @@ function parseSeries(s){
   out.stage.sort((a, b) => a[0] - b[0]); out.flow.sort((a, b) => a[0] - b[0]); return out;
 }
 function cachedFetch(mapObj, key, make){ if (mapObj.size > 160) mapObj.delete(mapObj.keys().next().value); const c = mapObj.get(key); if (c && Date.now() - c.t < REFRESH_MS) return c.p; const p = make(); mapObj.set(key, {t:Date.now(), p}); p.catch(() => mapObj.delete(key)); return p; }
-const seriesFor = lid => cachedFetch(S.raw, lid, () => getJSON(`${NWPS}/gauges/${encodeURIComponent(lid)}/stageflow`).then(d => ({obs:parseSeries(d.observed), fc:parseSeries(d.forecast)})));
-const metaFor = lid => cachedFetch(S.metas, lid, () => getJSON(`${NWPS}/gauges/${encodeURIComponent(lid)}`));
+const vwDay = t => new Date(t).toLocaleDateString('en-CA', {timeZone:'America/Los_Angeles'});
+const vwSeries = id => getJSON(`${VW}/SensorData/${id}/range/${vwDay(Date.now() - 30 * 24 * HOUR)}/${vwDay(Date.now())}?includeRating=true`).then(d => { const o = {stage:[], flow:[], issued:null}; for (const p of d.data || []) { const t = Date.parse(p.timestamp); if (!isFinite(t)) continue; if (p.value != null) o.stage.push([t, p.value]); if (p.rating != null) o.flow.push([t, p.rating]); } return {obs:o, fc:parseSeries()}; });
+const seriesFor = lid => cachedFetch(S.raw, lid, () => lid.startsWith('VW') ? vwSeries(lid.slice(2)) : getJSON(`${NWPS}/gauges/${encodeURIComponent(lid)}/stageflow`).then(d => ({obs:parseSeries(d.observed), fc:parseSeries(d.forecast)})));
+const metaFor = lid => lid.startsWith('VW') ? Promise.resolve({vw:true}) : cachedFetch(S.metas, lid, () => getJSON(`${NWPS}/gauges/${encodeURIComponent(lid)}`));
 function thresholds(meta, measure){ const cats = meta?.flood?.categories || {}, out = []; for (const k of ['action', 'minor', 'moderate', 'major']) { const v = cats[k]?.[measure]; if (v != null && v > 0) out.push({key:k, v, ...CAT[k]}); } return out; }
 const catFor = (v, th) => { let c = null; for (const t of th) if (v >= t.v) c = t; return c; };
 function putSeries(lid, raw, meta){ const t0 = Date.now() - BACK_H * HOUR, merge = k => { const o = raw.obs[k].filter(p => p[0] >= t0), last = o.length ? o[o.length - 1][0] : 0; return o.concat(raw.fc[k].filter(p => p[0] > last)); }; S.series.set(lid, {stage:merge('stage'), flow:merge('flow'), th:meta ? thresholds(meta, 'stage') : (S.series.get(lid)?.th || [])}); }
@@ -839,7 +860,7 @@ const segHTML = (aOn, bOn, aLab, bLab, ranges) => `<div class="ctl"><div class="
 function renderDetail(){
   const {lid, meta, obs, fc, kind} = S.detail, g = S.gauges.get(lid) || {}, res = kind === 'res';
   $('#g-name').textContent = res ? shortName(meta.name || g.name || lid) : meta.name || g.name || lid;
-  $('#g-sub').textContent = [res && 'Reservoir', meta.county && meta.county + ' County', meta.state?.abbreviation, lid].filter(Boolean).join(' · ');
+  $('#g-sub').textContent = [res && 'Reservoir', meta.county && meta.county + ' County', meta.state?.abbreviation, g.vw ? 'Valley Water' : lid].filter(Boolean).join(' · ');
   let h = `<div id="g-hero">${heroHTML()}</div>` + dialHTML();
   const fser = fc.stage.length ? fc.stage : fc.flow, fm = fc.stage.length ? 'stage' : 'flow', future = fser.filter(p => p[0] > Date.now() - HOUR);
   if (!res && future.length) { const pk = future.reduce((a, b) => b[1] > a[1] ? b : a), th = thresholds(meta, fm), c = catFor(pk[1], th);
@@ -850,12 +871,13 @@ function renderDetail(){
   if (th.length) h += `<h3>Flood levels</h3><div class="lv">${th.map(t => `<span class="tag"><i style="background:${t.color}"></i>${t.label.replace(' flood', '').replace(' stage', '')} ${t.v} ft</span>`).join('')}</div>`;
   const crests = (meta.flood?.crests?.historic || []).filter(c => c.stage > 0).sort((a, b) => b.stage - a.stage);
   if (!res && crests[0]) h += `<p class="sub">Record crest: ${crests[0].stage} ft${crests[0].occurredTime ? ', ' + new Date(crests[0].occurredTime).toLocaleDateString([], {month:'short', year:'numeric'}) : ''}</p>`;
-  if (res && !g.cap) h += '<p class="sub">Storage is as reported to NOAA, in acre-feet. Capacity is on file for only a few reservoirs so far, so most show level and storage without a percent.</p>';
+  if (g.vw) h += '<p class="sub">Level and storage come from Valley Water. Percent full compares storage with the volume held at the spillway.</p>';
+  else if (res && !g.cap) h += '<p class="sub">Storage is as reported to NOAA, in acre-feet. Capacity is on file for only a few reservoirs so far, so most show level and storage without a percent.</p>';
   const imp = (meta.flood?.impacts || []).filter(i => i.statement).sort((a, b) => a.stage - b.stage);
   if (!res && imp.length) h += `<details><summary>What happens at each level (${imp.length})</summary>${imp.map(i => `<p><b>${i.stage} ft</b> ${esc(i.statement)}</p>`).join('')}</details>`;
   if (meta.upstreamLid || meta.downstreamLid) h += `<div class="hop">${meta.upstreamLid ? `<button data-lid="${esc(meta.upstreamLid)}">↑ Upstream gauge</button>` : ''}${meta.downstreamLid ? `<button data-lid="${esc(meta.downstreamLid)}">↓ Downstream gauge</button>` : ''}</div>`;
   if (!res && meta.reachId && S.shed) h += '<p class="sub" id="shed-note">Tracing the watershed</p>';
-  h += `<div class="links"><a href="https://water.noaa.gov/gauges/${encodeURIComponent(lid)}" target="_blank" rel="noopener">NOAA gauge page</a>${meta.usgsId ? `<a href="https://waterdata.usgs.gov/monitoring-location/USGS-${encodeURIComponent(meta.usgsId)}/" target="_blank" rel="noopener">USGS station ${esc(meta.usgsId)}</a>` : ''}</div>`;
+  h += g.vw ? '<div class="links"><a href="https://alert.valleywater.org/" target="_blank" rel="noopener">Valley Water data portal</a></div>' : `<div class="links"><a href="https://water.noaa.gov/gauges/${encodeURIComponent(lid)}" target="_blank" rel="noopener">NOAA gauge page</a>${meta.usgsId ? `<a href="https://waterdata.usgs.gov/monitoring-location/USGS-${encodeURIComponent(meta.usgsId)}/" target="_blank" rel="noopener">USGS station ${esc(meta.usgsId)}</a>` : ''}</div>`;
   $('#g-body').innerHTML = h; syncSeg(); renderChart();
 }
 function syncSeg(){ $$('#seg-m button').forEach(b => b.classList.toggle('on', b.dataset.m === S.measure)); $$('#seg-r button').forEach(b => b.classList.toggle('on', +b.dataset.r === S.range)); }
@@ -1126,7 +1148,7 @@ $('#alertpill').addEventListener('click', () => { S.alerts = !S.alerts; applyTog
 $('#places').innerHTML = PLACES.map((p, i) => `<button class="chip" data-place="${i}">${esc(p[0])}</button>`).join('') + '<button class="chip" data-place="me">Near me</button>';
 $('#places').addEventListener('click', e => { const b = e.target.closest('[data-place]'); if (!b) return; if (b.dataset.place === 'me') { geo.trigger(); } else { const p = PLACES[+b.dataset.place]; map.flyTo({center:p[1], zoom:p[2], pitch:p[3], bearing:p[4], duration:2600, essential:true}); } if (innerWidth <= 760) openSheet(null); });
 
-function tickRefresh(){ if (S.t == null) S.now = Date.now(); loadGauges(); loadTides(); loadAlerts(); loadFavs(); if (S.rain === 'radar') syncRadar(); else if (S.rain !== 'off') { const c = RAIN[S.rain]; map.getSource('rain')?.setTiles([bust(arc(c.svc, c.layer))]); } if (S.nwm !== 'off') { const c = NWMS[S.nwm]; map.getSource('nwm')?.setTiles([bust(arc(c.svc, c.layer))]); } if (S.sel && !S.sel.startsWith('tide:') && $('#sheet-gauge').classList.contains('open')) openGauge(S.sel, false, true); }
+function tickRefresh(){ if (S.t == null) S.now = Date.now(); loadGauges(); loadVW(); loadTides(); loadAlerts(); loadFavs(); if (S.rain === 'radar') syncRadar(); else if (S.rain !== 'off') { const c = RAIN[S.rain]; map.getSource('rain')?.setTiles([bust(arc(c.svc, c.layer))]); } if (S.nwm !== 'off') { const c = NWMS[S.nwm]; map.getSource('nwm')?.setTiles([bust(arc(c.svc, c.layer))]); } if (S.sel && !S.sel.startsWith('tide:') && $('#sheet-gauge').classList.contains('open')) openGauge(S.sel, false, true); }
 setSrc('gauges', 'load');
 </script>
 </body>
