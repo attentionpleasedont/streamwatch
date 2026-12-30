@@ -40,6 +40,8 @@ a{color:var(--accent)}
 #headline{position:absolute;left:50%;transform:translateX(-50%);top:76px;z-index:4;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-weight:600;font-size:15px;white-space:nowrap;display:flex;gap:8px;align-items:center;max-width:calc(100% - 24px)}
 #headline .dot{width:10px;height:10px;border-radius:50%;flex:none}
 #headline.time{border-color:var(--time);color:var(--time)}
+#alertpill{position:absolute;left:50%;transform:translateX(-50%);top:120px;z-index:4;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-weight:500;font-size:13.5px;white-space:nowrap;display:flex;gap:8px;align-items:center;max-width:calc(100% - 24px);color:var(--text)}
+#alertpill .dot{width:9px;height:9px;border-radius:50%;flex:none}
 
 #legend{position:absolute;left:12px;bottom:88px;z-index:3;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;display:flex;gap:12px;font-size:13px;color:var(--muted);max-width:calc(100% - 80px);overflow-x:auto;white-space:nowrap}
 #legend span{display:inline-flex;align-items:center;gap:5px}
@@ -193,6 +195,7 @@ details p b{color:var(--text);font-family:var(--num);font-weight:500}
   </div>
 </div>
 <button id="headline" hidden></button>
+<button id="alertpill" hidden></button>
 <div id="hint" hidden></div>
 <div id="legend">
   <span><i style="background:var(--c-normal)"></i>Normal</span>
@@ -359,7 +362,7 @@ const capacityFor = name => { const c = CAPACITY.find(c => name.includes(c[0]) &
 /* ================= state ================= */
 const fine = matchMedia('(pointer:fine)').matches && !matchMedia('(prefers-reduced-motion:reduce)').matches;
 const S = { gauges:new Map(), tides:new Map(), series:new Map(), raw:new Map(), metas:new Map(), sel:null, favs:store.get('favs', {}), hist:store.get('hist', {}),
-  rain:'off', nwm:'off', base:'relief', cols:true, res:true, tide:true, shed:true, slab:false, rivers:true, flow:true, hydro:false, alerts:true, orbit:false,
+  rain:'off', nwm:'off', base:'relief', cols:true, res:true, tide:true, shed:true, slab:false, rivers:true, flow:true, hydro:false, alerts:false, alertFeats:[], orbit:false,
   detail:null, range:7, measure:'stage', lastLoad:0, src:{}, t:null, now:Date.now(), playing:false, histProg:'', ready:false, pulse:false };
 const SRC = {gauges:'Streams and reservoirs: NOAA NWPS (USGS, water districts, partners)', rivers:'Waterways: NOAA National Water Model stream network', tides:'Tides: NOAA CO-OPS', base:'Basemap and streams: OpenFreeMap, OpenStreetMap', dem:'3D terrain: AWS Terrain Tiles', hydro:'Stream network: USGS National Map', rain:'Rain: off', nwm:'National Water Model: off', alerts:'Flood alerts: National Weather Service'};
 function setSrc(k, st, label){ S.src[k] = st; if (label) SRC[k] = label; $('#src').innerHTML = Object.keys(SRC).map(k => `<i class="${S.src[k] || ''}"></i><span>${esc(SRC[k])}</span>`).join(''); }
@@ -382,14 +385,17 @@ const style = {
   terrain:{source:'dem', exaggeration:1.6},
   sky:{'sky-color':'#0b1c2c','horizon-color':'#1b3448','fog-color':'#0a141c','fog-ground-blend':.55,'horizon-fog-blend':.7,'sky-horizon-blend':.7,'atmosphere-blend':0},
   layers:[
-    {id:'bg', type:'background', paint:{'background-color':'#0a141c'}},
+    {id:'bg', type:'background', paint:{'background-color':'#12202a'}},
     {id:'relief', type:'color-relief', source:'demhs', paint:{'color-relief-opacity':1, 'color-relief-color':['interpolate',['linear'],['elevation'], -50,'#071018', 0,'#0d1c27', 60,'#122733', 250,'#183542', 700,'#1e4250', 1500,'#31596a', 2800,'#5b7f8c', 4200,'#a9bcc2']}},
     {id:'sat', type:'raster', source:'sat', layout:{visibility:'none'}},
     {id:'topo', type:'raster', source:'topo', layout:{visibility:'none'}},
-    {id:'hillshade', type:'hillshade', source:'demhs', paint:{'hillshade-shadow-color':'#01060a','hillshade-highlight-color':'#6f93a8','hillshade-accent-color':'#0b1d29','hillshade-exaggeration':.55}},
+    {id:'hillshade', type:'hillshade', source:'demhs', paint:{'hillshade-shadow-color':'#040b11','hillshade-highlight-color':'#3d596b','hillshade-accent-color':'#0c1922','hillshade-exaggeration':.5}},
     {id:'water', type:'fill', source:'omt', 'source-layer':'water', paint:{'fill-color':'#0c3050','fill-opacity':.9}},
     {id:'hydro', type:'raster', source:'hydro', maxzoom:12.5, paint:{'raster-opacity':['interpolate',['linear'],['zoom'],6,.9,11.5,.75,12.5,0],'raster-saturation':.2,'raster-brightness-min':.15}},
-    {id:'roads', type:'line', source:'omt', 'source-layer':'transportation', minzoom:8, filter:['in',['get','class'],['literal',['motorway','trunk','primary']]], paint:{'line-color':'#9fb4c2','line-opacity':.34,'line-width':['interpolate',['linear'],['zoom'],8,.5,14,2]}},
+    {id:'roads', type:'line', source:'omt', 'source-layer':'transportation', minzoom:7, filter:['in',['get','class'],['literal',['motorway','trunk','primary']]], layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':'#93a9b8','line-opacity':.4,'line-width':['interpolate',['exponential',1.5],['zoom'],7,.4,12,1.5,16,7]}},
+    {id:'roads-mid', type:'line', source:'omt', 'source-layer':'transportation', minzoom:10.5, filter:['in',['get','class'],['literal',['secondary','tertiary']]], layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':'#93a9b8','line-opacity':.3,'line-width':['interpolate',['exponential',1.5],['zoom'],10.5,.3,13,1,16,5]}},
+    {id:'roads-minor', type:'line', source:'omt', 'source-layer':'transportation', minzoom:12.3, filter:['in',['get','class'],['literal',['minor','service']]], layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':'#93a9b8','line-opacity':.24,'line-width':['interpolate',['exponential',1.5],['zoom'],12.3,.3,14,.9,17,4.5]}},
+    {id:'road-label', type:'symbol', source:'omt', 'source-layer':'transportation_name', minzoom:12.6, layout:{'symbol-placement':'line','text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],12.6,10,16,12.5],'symbol-spacing':320}, paint:{'text-color':'#a9bac6','text-halo-color':'#0a141c','text-halo-width':1.4,'text-opacity':.85}},
     {id:'ww-glow', type:'line', source:'omt', 'source-layer':'waterway', layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':'#2f8fff','line-opacity':.25,'line-blur':3,'line-width':['interpolate',['linear'],['zoom'],8,['match',['get','class'],'river',4,1.5],14,['match',['get','class'],'river',14,6]]}},
     {id:'ww', type:'line', source:'omt', 'source-layer':'waterway', layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':'#4aa8ff','line-width':['interpolate',['linear'],['zoom'],8,['match',['get','class'],'river',1.4,.5],14,['match',['get','class'],'river',4.5,2]]}},
     {id:'ww-flow', type:'line', source:'omt', 'source-layer':'waterway', minzoom:9, layout:{visibility:'none'}, paint:{'line-color':'#d5efff','line-opacity':.75,'line-dasharray':[0,4,3],'line-width':['interpolate',['linear'],['zoom'],9,['match',['get','class'],'river',1,.5],14,['match',['get','class'],'river',2.6,1.4]]}},
@@ -603,7 +609,7 @@ function draw(){
   /* the bay itself responds to the nearest tide station */
   if (map.getLayer('water') && S.base === 'relief') map.setPaintProperty('water', 'fill-color', ref ? mix('#08213a', '#1668ad', ref.frac) : '#0c3050');
   if (map.getLayer('tide-slab')) map.setPaintProperty('tide-slab', 'fill-extrusion-height', ref && S.slab ? Math.max(0, ref.cur.v + 2) * 14 * k : 0);
-  syncRadar(); setStatus(); renderList(); updateTL();
+  syncRadar(); setStatus(); renderList(); updateTL(); alertPill();
   if (S.sel && S.detail) { refreshHero(); if (S.t != null || chartCtx?.mark) renderChart(); }
 }
 const shortName = n => { const i = n.lastIndexOf(' at '); return (i >= 0 ? n.slice(i + 4) : n).trim().replace(/^(.+) \1$/, '$1').replace(/^(.+?) \1 /, '$1 '); };
@@ -882,20 +888,28 @@ function showRadar(url){
 }
 function setNWM(v){ S.nwm = v; const c = NWMS[v]; $('#nwm-lgd').innerHTML = ''; if (!c) { setRaster('nwm'); setSrc('nwm', '', 'National Water Model: off'); return; } setSrc('nwm', 'load', 'National Water Model (NOAA)'); setRaster('nwm', bust(arc(c.svc, c.layer)), {opacity:.95}); arcLegend(c.svc, c.layer, $('#nwm-lgd')); }
 async function loadAlerts(){
-  if (!S.alerts) { map.getSource('alerts')?.setData(fc0); return; }
-  try { const d = await getJSON(ALERTS); const col = ev => /Warning/.test(ev) ? '#ef5350' : /Watch/.test(ev) ? '#f2902b' : '#f2c94c';
-    const feats = (d.features || []).filter(f => f.geometry).map(f => ({type:'Feature', geometry:f.geometry, properties:{event:f.properties.event, area:f.properties.areaDesc || '', ends:f.properties.ends || f.properties.expires || '', color:col(f.properties.event)}}));
-    map.getSource('alerts')?.setData({type:'FeatureCollection', features:feats}); setSrc('alerts', 'ok', `Flood alerts: National Weather Service (${(d.features || []).length} active nationwide)`);
+  try { const d = await getJSON(ALERTS); const col = ev => /Warning/.test(ev) ? '#ef5350' : /Watch/.test(ev) ? '#f2902b' : '#f2c94c', rank = ev => /Warning/.test(ev) ? 3 : /Watch/.test(ev) ? 2 : 1;
+    S.alertFeats = (d.features || []).filter(f => f.geometry).map(f => { let w = 180, e = -180, s2 = 90, n = -90; (function walk(c){ if (typeof c[0] === 'number') { w = Math.min(w, c[0]); e = Math.max(e, c[0]); s2 = Math.min(s2, c[1]); n = Math.max(n, c[1]); } else c.forEach(walk); })(f.geometry.coordinates);
+      return {type:'Feature', geometry:f.geometry, bbox:[w, s2, e, n], properties:{event:f.properties.event, area:f.properties.areaDesc || '', ends:f.properties.ends || f.properties.expires || '', color:col(f.properties.event), rank:rank(f.properties.event)}}; });
+    setSrc('alerts', 'ok', `Flood alerts: National Weather Service (${(d.features || []).length} active nationwide)`);
   } catch (e) { console.warn(e); setSrc('alerts', 'err'); }
+  map.getSource('alerts')?.setData(S.alerts ? {type:'FeatureCollection', features:S.alertFeats} : fc0); alertPill();
+}
+/* A small pill says when a flood alert covers the middle of the view. Tapping it shows or hides the alert area. */
+function alertPill(){
+  const el = $('#alertpill'), c = map.getCenter(), b = map.getBounds(), padX = (b.getEast() - b.getWest()) * .2, padY = (b.getNorth() - b.getSouth()) * .2;
+  const here = map.getZoom() < 7 ? [] : S.alertFeats.filter(f => f.bbox[0] < c.lng + padX && f.bbox[2] > c.lng - padX && f.bbox[1] < c.lat + padY && f.bbox[3] > c.lat - padY).sort((x, y) => y.properties.rank - x.properties.rank);
+  el.hidden = !here.length; if (!here.length) return; const a = here[0].properties;
+  el.style.borderColor = a.color; el.innerHTML = `<span class="dot" style="background:${a.color}"></span>${esc(a.event)}${here.length > 1 ? ' and ' + (here.length - 1) + ' more' : ''} in this area · ${S.alerts ? 'hide' : 'show on map'}`;
 }
 function setBase(v){ S.base = v; const vis = (id, on) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-  vis('relief', v === 'relief'); vis('hillshade', v !== 'topo'); vis('sat', v === 'sat'); vis('topo', v === 'topo'); vis('water', v === 'relief');
-  for (const id of ['water-label', 'place', 'roads']) vis(id, v !== 'topo'); for (const id of ['ww', 'ww-glow', 'ww-label']) vis(id, v !== 'topo' && !S.rivers); vis('ww-flow', false); vis('hydro', S.hydro && v !== 'topo');
+  vis('relief', false); vis('hillshade', v !== 'topo'); vis('sat', v === 'sat'); vis('topo', v === 'topo'); vis('water', v === 'relief');
+  for (const id of ['water-label', 'place', 'roads', 'roads-mid', 'roads-minor', 'road-label']) vis(id, v !== 'topo'); for (const id of ['ww', 'ww-glow', 'ww-label']) vis(id, v !== 'topo' && !S.rivers); vis('ww-flow', false); vis('hydro', S.hydro && v !== 'topo');
   for (const id of ['rv-dim', 'rv-glow', 'rv', 'rv-label']) vis(id, S.rivers && v !== 'topo'); for (const id of ['rv-flow1', 'rv-flow2', 'rv-flow3']) vis(id, S.rivers && S.flow && v !== 'topo'); vis('tide-slab', S.slab && S.tide); vis('alerts-label', S.alerts);
-  map.setPaintProperty('hillshade', 'hillshade-exaggeration', v === 'sat' ? .3 : .55); }
+  map.setPaintProperty('hillshade', 'hillshade-exaggeration', v === 'sat' ? .3 : .5); }
 function applyToggles(){ setBase(S.base); for (const id of ['alerts-fill', 'alerts-line']) map.setLayoutProperty(id, 'visibility', S.alerts ? 'visible' : 'none'); $$('[data-toggle]').forEach(b => b.classList.toggle('on', !!S[b.dataset.toggle])); }
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-toggle]'); if (t) { const k = t.dataset.toggle; S[k] = !S[k]; applyToggles(); if (k === 'alerts') loadAlerts(); if (k === 'tide' && S.tide) loadTides(); if (k === 'rivers') loadRivers(); if (k === 'shed') { if (!S.shed) clearShed(); else if (S.detail?.type === 'gauge' && S.detail.kind === 'stream') traceShed(S.detail.lid, S.detail.meta.reachId); } render(); return; }
+  const t = e.target.closest('[data-toggle]'); if (t) { const k = t.dataset.toggle; S[k] = !S[k]; applyToggles(); if (k === 'alerts') { map.getSource('alerts')?.setData(S.alerts ? {type:'FeatureCollection', features:S.alertFeats} : fc0); alertPill(); } if (k === 'tide' && S.tide) loadTides(); if (k === 'rivers') loadRivers(); if (k === 'shed') { if (!S.shed) clearShed(); else if (S.detail?.type === 'gauge' && S.detail.kind === 'stream') traceShed(S.detail.lid, S.detail.meta.reachId); } render(); return; }
   const c = e.target.closest('[data-group] .chip[data-v]'); if (c) { const grp = c.parentElement.dataset.group; $$(`[data-group="${grp}"] .chip[data-v]`).forEach(b => b.classList.toggle('on', b === c)); ({rain:setRain, nwm:setNWM, base:v => { setBase(v); render(); }})[grp](c.dataset.v); }
 });
 $('#exag').addEventListener('input', e => { const v = +e.target.value; map.setTerrain(v > 0 ? {source:'dem', exaggeration:v} : null); projCache = null; });
@@ -970,6 +984,7 @@ $('.brand').addEventListener('click', () => $('#welcome').hidden = false);
 document.addEventListener('click', e => { if (e.target.closest('[data-close]')) openSheet(null); });
 addEventListener('keydown', e => { if (e.key === 'Escape') openSheet(null); if (e.key === ' ' && e.target === document.body) { e.preventDefault(); togglePlay(); } });
 $('#headline').addEventListener('click', () => openSheet('list'));
+$('#alertpill').addEventListener('click', () => { S.alerts = !S.alerts; applyToggles(); map.getSource('alerts')?.setData(S.alerts ? {type:'FeatureCollection', features:S.alertFeats} : fc0); alertPill(); });
 $('#places').innerHTML = PLACES.map((p, i) => `<button class="chip" data-place="${i}">${esc(p[0])}</button>`).join('') + '<button class="chip" data-place="me">Near me</button>';
 $('#places').addEventListener('click', e => { const b = e.target.closest('[data-place]'); if (!b) return; if (b.dataset.place === 'me') { geo.trigger(); } else { const p = PLACES[+b.dataset.place]; map.flyTo({center:p[1], zoom:p[2], pitch:p[3], bearing:p[4], duration:2600, essential:true}); } if (innerWidth <= 760) openSheet(null); });
 
