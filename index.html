@@ -859,6 +859,17 @@ function xsecInner(){
 const dialHTML = () => `<div id="xsec">${xsecInner()}</div>`;
 function refreshHero(){ const el = $('#g-hero'); if (el && S.detail) el.innerHTML = heroHTML(); }
 const segHTML = (aOn, bOn, aLab, bLab, ranges) => `<div class="ctl"><div class="seg" id="seg-m"><button data-m="stage" ${aOn ? '' : 'disabled'}>${aLab}</button><button data-m="flow" ${bOn ? '' : 'disabled'}>${bLab}</button></div><div class="seg" id="seg-r">${ranges.map(r => `<button data-r="${r}">${r} days</button>`).join('')}</div></div><div id="chart"><div id="tip"></div></div>`;
+/* Where this week's peak, or the forecast peak, sits among the crests NOAA keeps on record for the gauge. */
+function crestContext(meta, obs, fc){
+  const cr = (meta.flood?.crests?.historic || []).filter(c => c.stage > 0 && c.occurredTime && !c.olddatum).map(c => [Date.parse(c.occurredTime), +c.stage]).filter(c => isFinite(c[0]) && c[0] < Date.now() - 10 * 24 * HOUR);
+  if (cr.length < 2) return '';
+  const wk = obs.stage.filter(p => p[0] >= Date.now() - 7 * 24 * HOUR), fu = fc.stage.filter(p => p[0] > Date.now()), top = a => a.length ? a.reduce((x, y) => y[1] > x[1] ? y : x) : null, pk = top(wk), fpk = top(fu);
+  if (!pk && !fpk) return ''; const useF = fpk && (!pk || fpk[1] > pk[1] + .05), v = (useF ? fpk : pk)[1], lead = useF ? `The forecast peak of ${fmtStage(v)} ft would be` : `This week's peak of ${fmtStage(v)} ft is`;
+  const n = cr.length, beat = cr.filter(c => c[1] < v).length, low = Math.min(...cr.map(c => c[1])), my = t => new Date(t).toLocaleDateString([], {month:'short', year:'numeric'});
+  if (!beat) return `<p class="sub">${lead} below all ${n} crests NOAA has on record here. The smallest of them reached ${low} ft.</p>`;
+  const last = cr.filter(c => c[1] >= v).sort((a, b) => b[0] - a[0])[0];
+  return `<p class="sub">${lead} <b>higher than ${beat === n ? 'all ' + n : beat + ' of the ' + n}</b> crests NOAA has on record here.${last ? ` The last crest this high was ${my(last[0])}, at ${last[1]} ft.` : ''}</p>`;
+}
 function renderDetail(){
   const {lid, meta, obs, fc, kind} = S.detail, g = S.gauges.get(lid) || {}, res = kind === 'res';
   $('#g-name').textContent = res ? shortName(meta.name || g.name || lid) : meta.name || g.name || lid;
@@ -873,6 +884,7 @@ function renderDetail(){
   if (th.length) h += `<h3>Flood levels</h3><div class="lv">${th.map(t => `<span class="tag"><i style="background:${t.color}"></i>${t.label.replace(' flood', '').replace(' stage', '')} ${t.v} ft</span>`).join('')}</div>`;
   const crests = (meta.flood?.crests?.historic || []).filter(c => c.stage > 0).sort((a, b) => b.stage - a.stage);
   if (!res && crests[0]) h += `<p class="sub">Record crest: ${crests[0].stage} ft${crests[0].occurredTime ? ', ' + new Date(crests[0].occurredTime).toLocaleDateString([], {month:'short', year:'numeric'}) : ''}</p>`;
+  if (!res) h += crestContext(meta, obs, fc);
   if (g.vw) h += '<p class="sub">Level and storage come from Valley Water. Percent full compares storage with the volume held at the spillway.</p>';
   else if (res && !g.cap) h += '<p class="sub">Storage is as reported to NOAA, in acre-feet. Capacity is on file for only a few reservoirs so far, so most show level and storage without a percent.</p>';
   const imp = (meta.flood?.impacts || []).filter(i => i.statement).sort((a, b) => a.stage - b.stage);
@@ -1111,7 +1123,7 @@ const HELP = [
   {name:'Sonoma County', boxes:[[-123.55, 38.16, -122.34, 38.86]], items:[
     {t:'Flood information', d:'Call 2-1-1 or text your ZIP code to 898-211. SoCo Emergency posts winter storm updates.', tel:['211'], url:'https://socoemergency.org/emergency/winter-storms/'},
     {t:'Streams and flood control channels', d:'Sonoma Water operations desk, staffed 24 hours.', tel:['707-523-1070'], url:'https://www.sonomawater.org/'},
-    {t:'Santa Rosa: street flooding', d:'Public Works during business hours, then the after-hours and weekend line. Crews respond to flooding around the clock during storms.', tel:['707-543-3800', '707-543-3805'], url:'https://www.srcity.org/2494/Storm-Drain-Maintenance'}, CITY]},
+    {t:'Santa Rosa: street flooding', d:'The flooded street line, Public Works during business hours, then the after-hours and weekend line. Crews respond to flooding around the clock during storms.', tel:['707-543-3881', '707-543-3800', '707-543-3805'], url:'https://www.srcity.org/2494/Storm-Drain-Maintenance'}, CITY]},
   {name:'Solano County', boxes:[[-122.33, 38.045, -121.59, 38.17], [-122.14, 38.17, -121.59, 38.54]], items:[
     {t:'Vallejo: flooded streets and storm drains', d:'Vallejo Flood and Wastewater District hotline, answered 24 hours. Choose option 3 to report flooding.', tel:['707-644-8949'], url:'https://www.vallejowastewater.org/166/Emergencies'},
     {t:'Emergency updates', d:'Solano County\'s emergency information page.', url:'https://www.solanocounty.gov/emergencies'},
@@ -1119,7 +1131,7 @@ const HELP = [
   {name:'Contra Costa County', boxes:[[-122.44, 37.72, -121.53, 38.04]], items:[
     {t:'Unincorporated areas: flooding, drainage, and road problems', d:'County Public Works, Monday to Thursday 7 a.m. to 5 p.m. and Friday 7 a.m. to 4 p.m.', tel:['925-313-2000'], url:'https://www.contracosta.ca.gov/227/Public-Works'},
     {t:'Street flooding and blocked storm drains, by city', d:'From each city\'s own site. Concord takes reports of serious flooding at police dispatch. Richmond\'s storm drains are maintained by Veolia Water.', cities:[
-      ['Antioch', '925-779-6950', '925-778-2441'], ['Concord', '', '925-671-3333'], ['Pittsburg', '925-252-4936', ''], ['Richmond', '510-412-2001', ''], ['Walnut Creek', '925-943-5854', '925-943-5844']]}, CITY]},
+      ['Concord', '', '925-671-3333'], ['Pittsburg', '925-252-4936', ''], ['Richmond', '510-412-2001', ''], ['Walnut Creek', '925-943-5854', '925-943-5844']]}, CITY]},
 ];
 function telA(n){ return n ? `<a href="tel:${n.replace(/\D/g, '').slice(0, 10)}">${esc(n)}</a>` : '<em></em>'; }
 function helpArea(){ const c = map.getCenter(); return HELP.find(a => a.boxes.some(b => c.lng >= b[0] && c.lng <= b[2] && c.lat >= b[1] && c.lat <= b[3])); }
