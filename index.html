@@ -97,7 +97,7 @@ a{color:var(--accent)}
   #top{left:8px;right:8px;top:8px;gap:6px}
   .brand{padding:8px 10px 9px;flex:1}
   .brand b{font-size:14px;letter-spacing:.08em} .brand span{font-size:12.5px}
-  #nav{gap:2px} #nav button{padding:9px 8px;font-size:13.5px}
+  #nav{gap:0} #nav button{padding:9px 6px;font-size:13px}
   #headline{top:72px;font-size:14px}
   #legend{bottom:124px;left:8px;max-width:calc(100% - 62px)}
   #hint{bottom:170px}
@@ -173,6 +173,12 @@ details p b{color:var(--text);font-family:var(--num);font-weight:500}
 .star{width:36px;height:36px;border-radius:10px;font-size:20px;color:var(--muted);flex:none}
 .star.on{color:var(--c-action)}
 .skel{color:var(--muted);padding:26px 0;text-align:center;font-size:14.5px}
+.help{border-bottom:1px solid var(--line);padding:13px 0}
+.help b{display:block;font-size:16px;line-height:1.25}
+.help p{margin:4px 0 0;font-size:14px;line-height:1.4;color:var(--muted)}
+.help .act{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:14.5px}
+.help .act a{border:1px solid var(--line);border-radius:999px;padding:5px 12px;text-decoration:none;color:var(--text)}
+.help .act a.tel{font-family:var(--num);border-color:var(--water)}
 .hl{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;font-family:var(--num);font-size:13.5px;margin-top:4px}
 .hl span:nth-child(3n+1){color:var(--muted)}
 
@@ -210,6 +216,7 @@ details p b{color:var(--text);font-family:var(--num);font-weight:500}
     <button data-sheet="list">Gauges</button>
     <button data-sheet="layers">Layers</button>
     <button data-sheet="places">Places</button>
+    <button data-sheet="help">Help</button>
     <button id="share">Share</button>
   </div>
 </div>
@@ -285,6 +292,7 @@ details p b{color:var(--text);font-family:var(--num);font-weight:500}
   <div id="favs"></div>
 </div></aside>
 
+<aside class="sheet" id="sheet-help"><header><div style="flex:1"><h2 id="h-title">Local help</h2><p>Who to contact about flooding and drains near the middle of the map</p></div><button class="x" data-close aria-label="Close">×</button></header><div class="body" id="h-body"></div></aside>
 <div id="toast" hidden></div>
 <div id="welcome" hidden><div>
   <h1>Streamwatch</h1><p>Live water on a 3D map</p>
@@ -480,7 +488,7 @@ map.once('style.load', () => {
   setTimeout(() => { if (S.src.gauges === 'err' && !['base', 'dem', 'hydro'].some(k => S.src[k] === 'ok')) showBanner(); }, 9000);
 });
 let zoomRedraw = 0; map.on('zoom', () => { const n = performance.now(); if (n - zoomRedraw > 180) { zoomRedraw = n; render(); } });
-let moveTimer; map.on('moveend', () => { clearTimeout(moveTimer); moveTimer = setTimeout(() => { loadGauges(); loadTides(); loadRivers(); if (map.getZoom() >= 7) { const c = map.getCenter(); rainAt(c.lng, c.lat).then(r => { S.rainHere = r; buildFacts(); }); } render(); if (S.t != null) loadHistory(); }, 350); });
+let moveTimer; map.on('moveend', () => { clearTimeout(moveTimer); moveTimer = setTimeout(() => { loadGauges(); loadTides(); loadRivers(); if (map.getZoom() >= 7) { const c = map.getCenter(); rainAt(c.lng, c.lat).then(r => { S.rainHere = r; buildFacts(); }); } renderHelp(); render(); if (S.t != null) loadHistory(); }, 350); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - S.lastLoad > REFRESH_MS) tickRefresh(); });
 function showBanner(){ const b = $('#banner'); b.hidden = false; b.innerHTML = '<b>Live data is blocked in this viewer.</b><br>Open this file in Chrome, Safari, Edge, or Firefox, or put it on any website, and the map and gauges will load.'; }
 
@@ -1019,7 +1027,7 @@ map.on('click', e => {
   const al = S.alerts ? map.queryRenderedFeatures(e.point, {layers:['alerts-fill']}) : [];
   if (al.length) { const a = al[0].properties; new maplibregl.Popup({offset:8}).setLngLat(e.lngLat).setHTML(`<b>${esc(a.event)}</b><br>${esc(a.area)}${a.ends ? '<br><span style="color:var(--muted)">Until ' + esc(fmtT(a.ends)) + '</span>' : ''}`).addTo(map); }
 });
-function openSheet(name){ $$('.sheet').forEach(s => s.classList.toggle('open', s.id === 'sheet-' + name)); $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.sheet === name)); document.body.classList.toggle('sheet-open', !!name); if (name === 'list') renderList(); if (name === 'places') renderFavs(); if (name !== 'gauge') { S.sel = null; S.detail = null; markSel(); clearShed(); } requestAnimationFrame(drawSpark); }
+function openSheet(name){ $$('.sheet').forEach(s => s.classList.toggle('open', s.id === 'sheet-' + name)); $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.sheet === name)); document.body.classList.toggle('sheet-open', !!name); if (name === 'list') renderList(); if (name === 'places') renderFavs(); if (name === 'help') renderHelp(); if (name !== 'gauge') { S.sel = null; S.detail = null; markSel(); clearShed(); } requestAnimationFrame(drawSpark); }
 $('#nav').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'share') return doShare(); openSheet(b.classList.contains('on') ? null : b.dataset.sheet); });
 
 /* ================= watershed trace (USGS NLDI) ================= */
@@ -1035,6 +1043,31 @@ async function traceShed(lid, comid){
     for (const f of b.value.features) { const g = f.geometry; for (const poly of g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates]) area += ring(poly[0]); }
     base = `This gauge drains about ${area >= 10 ? Math.round(area).toLocaleString() : area.toFixed(1)} square miles. ` + base; note(base);
     const r = await rainAt((w + e) / 2, (so + n) / 2); if (S.sel === lid && rainText(r)) note(base + ` Rain at the middle of the watershed: ${rainText(r)}.`); }
+}
+
+/* ================= local help: who to contact, by area ================= */
+/* Every entry was checked against the agency's own website on the date in HELP_CHECKED. */
+const HELP_CHECKED = 'December 29, 2026';
+const HELP = [
+  {name:'San Francisco', boxes:[[-122.52, 37.705, -122.35, 37.835]], items:[
+    {t:'Report a blocked storm drain or street flooding', d:'San Francisco 311, any hour. Report online, in the SF311 app, or by phone. From outside the city, call 415-701-2311.', tel:['311', '415-701-2311'], url:'https://sf.gov/report-flooding-water-leaks-sewer-backup-or-odor-issues'},
+    {t:'Free sandbags', d:'Up to 10 per address from the Public Works Operations Yard at Kansas and Marin streets, Monday to Saturday, 8 a.m. to 2 p.m. Bring proof of a San Francisco address.', url:'https://sfpublicworks.org/sandbags'},
+    {t:'Adopt a drain', d:'Volunteer to keep a storm drain near you clear during the rainy season. Run by the San Francisco Public Utilities Commission.', url:'https://adoptadrain.sfwater.org/'}]},
+  {name:'Santa Clara County', boxes:[[-122.2, 36.89, -121.2, 37.47]], items:[
+    {t:'Creek blockages and creek flooding', d:'Valley Water watersheds hotline, or report online through Access Valley Water.', tel:['408-630-2378'], url:'https://access.valleywater.org'},
+    {t:'San José: blocked storm drains and street flooding', d:'Department of Transportation dispatch. Calling 311 inside San José also works.', tel:['408-794-1900'], url:'https://www.sanjoseca.gov/your-government/departments-offices/transportation/sewers-storm-drains/storm-drain-system'},
+    {t:'City of Santa Clara: storm drain problems', d:'Public Works Corporation Yard.', tel:['408-615-3080'], url:'https://santaclaraca.gov/our-city/departments-g-z/public-works/maintenance-operations/storm-drains'},
+    {t:'Campbell, Los Gatos, and every other city', d:'Cities maintain their own storm drains. Valley Water keeps the list of each city\'s public works line, along with free sandbag sites.', url:'https://www.valleywater.org/floodready/report-creek-blockages-and-local-street-flooding'}]},
+  {name:'Alameda County', boxes:[[-122.34, 37.45, -121.47, 37.72], [-122.34, 37.72, -122.1, 37.91]], items:[
+    {t:'Oakland: flooding and blocked drains', d:'OAK311. Flooding counts as urgent, so call. Other reports can go online or through the OAK 311 app.', tel:['311', '510-615-5566'], url:'https://www.oaklandca.gov/services/oak311'},
+    {t:'Unincorporated Alameda County', d:'County Public Works during business hours. For after-hours emergencies, call 510-667-7721.', tel:['510-670-5500', '510-667-7721'], url:'https://www.acpwa.org/'}]},
+];
+function helpArea(){ const c = map.getCenter(); return HELP.find(a => a.boxes.some(b => c.lng >= b[0] && c.lng <= b[2] && c.lat >= b[1] && c.lat <= b[3])); }
+function renderHelp(){
+  if (!$('#sheet-help').classList.contains('open')) return; const a = helpArea(), row = it => `<div class="help"><b>${esc(it.t)}</b><p>${esc(it.d)}</p><div class="act">${(it.tel || []).map(n => `<a class="tel" href="tel:${n.replace(/\D/g, '')}">${esc(n)}</a>`).join('')}${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">Open page</a>` : ''}</div></div>`;
+  $('#h-title').textContent = a ? 'Local help: ' + a.name : 'Local help';
+  const common = [{t:'Official forecasts and warnings', d:a ? 'National Weather Service, San Francisco Bay Area office.' : 'National Weather Service. Enter a city or ZIP code for the local forecast office.', url:a ? 'https://www.weather.gov/mtr/' : 'https://www.weather.gov/'}];
+  $('#h-body').innerHTML = (a ? a.items.map(row).join('') : '<div class="help"><b>No local list for this spot yet</b><p>Verified contacts are in place for San Francisco, Santa Clara County, and Alameda County. Center the map on one of those, or use your city\'s public works line for blocked storm drains.</p></div>') + common.map(row).join('') + `<p class="sub" style="margin-top:14px">If anyone is in danger, call 911.${a ? ' Contacts checked against each agency\'s website on ' + HELP_CHECKED + '.' : ''}</p>`;
 }
 
 /* ================= share a moment ================= */
