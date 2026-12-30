@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Streamwatch: live streams, reservoirs, and tides in 3D</title>
+<meta name="description" content="Live stream gauges, reservoirs, and tides on a 3D map, with a timeline to replay the past week and look ahead at forecasts.">
+<meta property="og:title" content="Streamwatch">
+<meta property="og:description" content="Live streams, reservoirs, and tides on a 3D map. Replay the past week or look ahead at forecasts.">
+<meta property="og:image" content="https://attentionpleasedont.github.io/streamwatch/og.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a141c'/%3E%3Cpath d='M8 26q8-8 16 0t16 0 16 0' fill='none' stroke='%233b9eff' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M8 42q8-8 16 0t16 0 16 0' fill='none' stroke='%235fe0d0' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -31,6 +38,7 @@ a{color:var(--accent)}
 .brand span{display:block;font-size:13.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #fact{display:block;font-style:normal;font-size:13px;color:var(--text);opacity:.9;margin-top:5px;max-width:300px;line-height:1.3;white-space:normal;transition:opacity .45s}
 #fact:empty{display:none}
+#fact{cursor:pointer} #fact:hover{text-decoration:underline;opacity:1!important}
 .brand i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:6px;vertical-align:1px}
 .brand i.err{background:var(--c-moderate)} .brand i.load{background:var(--c-action);animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.3}}
@@ -344,6 +352,8 @@ const PLACES = [
   ['Santa Clara Valley', [-121.93, 37.29], 10.3, 58, -12],
   ['South Bay shoreline', [-122.03, 37.46], 10.8, 60, 160],
   ['Bay Area', [-122.2, 37.72], 8.7, 50, 0],
+  ['East Bay', [-122.0, 37.82], 9.9, 55, 60],
+  ['North Bay', [-122.55, 38.28], 9.4, 55, 10],
   ['Santa Cruz Mountains', [-122.05, 37.12], 10.6, 62, 35],
   ['Russian River', [-122.95, 38.5], 9.8, 55, 20],
   ['Sacramento and Delta', [-121.6, 38.3], 8.8, 50, 0],
@@ -464,13 +474,13 @@ function addIcon(id){
 
 map.once('style.load', () => {
   { const L = map.getStyle().layers.find(l => l.id === 'g-label'); map.addLayer({...L, id:'g-label2', minzoom:12.3, filter:['==',['get','nt'],0]}); for (const id of ['g-label', 'g-label2']) map.setPaintProperty(id, 'text-opacity', ['interpolate',['linear'],['zoom'], id === 'g-label' ? 10.8 : 12.3, 0, id === 'g-label' ? 11.3 : 12.8, 1]); }
-  S.ready = true; applyToggles(); loadGauges(); loadTides(); loadAlerts(); loadFavs(); layoutTL(); loadRivers(); applyShare(); if (!store.get('seen', false)) $('#welcome').hidden = false;
+  S.ready = true; applyToggles(); loadGauges(); loadTides(); loadAlerts(); loadFavs(); layoutTL(); loadRivers(); { const c = map.getCenter(); rainAt(c.lng, c.lat).then(r => { S.rainHere = r; buildFacts(); }); } applyShare(); if (!store.get('seen', false)) $('#welcome').hidden = false;
   setInterval(tickRefresh, REFRESH_MS);
   setTimeout(() => { const a = document.querySelector('.maplibregl-ctrl-attrib'); if (a) { a.classList.remove('maplibregl-compact-show'); a.removeAttribute('open'); } }, 2500);
   setTimeout(() => { if (S.src.gauges === 'err' && !['base', 'dem', 'hydro'].some(k => S.src[k] === 'ok')) showBanner(); }, 9000);
 });
 let zoomRedraw = 0; map.on('zoom', () => { const n = performance.now(); if (n - zoomRedraw > 180) { zoomRedraw = n; render(); } });
-let moveTimer; map.on('moveend', () => { clearTimeout(moveTimer); moveTimer = setTimeout(() => { loadGauges(); loadTides(); loadRivers(); render(); if (S.t != null) loadHistory(); }, 350); });
+let moveTimer; map.on('moveend', () => { clearTimeout(moveTimer); moveTimer = setTimeout(() => { loadGauges(); loadTides(); loadRivers(); if (map.getZoom() >= 7) { const c = map.getCenter(); rainAt(c.lng, c.lat).then(r => { S.rainHere = r; buildFacts(); }); } render(); if (S.t != null) loadHistory(); }, 350); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - S.lastLoad > REFRESH_MS) tickRefresh(); });
 function showBanner(){ const b = $('#banner'); b.hidden = false; b.innerHTML = '<b>Live data is blocked in this viewer.</b><br>Open this file in Chrome, Safari, Edge, or Firefox, or put it on any website, and the map and gauges will load.'; }
 
@@ -615,7 +625,7 @@ function draw(){
   for (const s of tidesInView()) {
     const cur = tideAt(s, T); if (!cur) continue; const p0 = at(s.pred, T), p1 = at(s.pred, T + 20 * 60e3), dir = p0 != null && p1 != null ? (p1 - p0 > .02 ? ' ▲' : p1 - p0 < -.02 ? ' ▼' : '') : '';
     const frac = Math.max(0, Math.min(1, (cur.v - s.min) / ((s.max - s.min) || 1)));
-    pois.push({type:'Feature', geometry:{type:'Point', coordinates:[s.lon, s.lat]}, properties:{id:'tide:' + s.id, icon:'ico-tide', color:'#d4f5ff', label:s.name + '\n' + cur.v.toFixed(1) + ' ft' + dir}});
+    pois.push({type:'Feature', geometry:{type:'Point', coordinates:[s.lon, s.lat]}, properties:{id:'tide:' + s.id, icon:'ico-tide', color:'#d4f5ff', label:s.name + '\n' + cur.v.toFixed(1) + ' ft' + dir + (s.king && s.pred.some(p => p[0] > T && p[0] < T + 864e5 && p[1] >= s.king) ? '\nking tide' : '')}});
     hits.push([s.lon, s.lat, {kind:'tide', id:s.id, s, cur, sev:1}]);
     const H = 680 * k, gm = disc(s.lon, s.lat, rad * 1.1); shell.push({type:'Feature', geometry:gm, properties:{h:H, color:TIDE_COLOR}}); fill.push({type:'Feature', geometry:gm, properties:{h:Math.max(H * .03, H * frac), color:'#3fb4ff'}});
     const dd = (s.lon - ctr.lng) ** 2 + (s.lat - ctr.lat) ** 2; if (dd < refD) { refD = dd; ref = {s, cur, frac}; }
@@ -646,20 +656,29 @@ function setStatus(){
 
 /* ================= live facts under the title ================= */
 let factI = 0;
+const rainCache = new Map();
+function rainAt(lon, lat){ const k = lon.toFixed(2) + ',' + lat.toFixed(2); if (rainCache.has(k)) return rainCache.get(k);
+  const one = async layer => { try { const j = await getJSON(`${QPE}/identify?f=json&geometryType=esriGeometryPoint&geometry=${lon},${lat}&sr=4326&tolerance=1&returnGeometry=false&layers=all:${layer}&mapExtent=${lon - 1},${lat - 1},${lon + 1},${lat + 1}&imageDisplay=400,400,96`); const v = parseFloat(j.results?.[0]?.attributes?.['Service Pixel Value']); return isFinite(v) && v > -9000 ? v : null; } catch { return null; } };
+  const p = Promise.all([one(28), one(40), one(56)]).then(([d1, d3, d7]) => ({d1, d3, d7})); rainCache.set(k, p); return p; }
+const inches = v => v.toFixed(v < 1 ? 2 : 1) + ' in';
+const rainText = r => [[r.d1, '24 hours'], [r.d3, '3 days'], [r.d7, '7 days']].filter(x => x[0] != null).map(x => `${inches(x[0])} over ${x[1]}`).join(', ');
+const pickRain = v => { const c = document.querySelector(`[data-group="rain"] [data-v="${v}"]`); c && c.click(); };
 function buildFacts(){
-  const v = S.shown || [], st = v.filter(g => g.kind === 'stream' && g.cat !== 'offline' && g.flow > 0), out = [], T = S.t ?? Date.now();
+  const v = S.shown || [], st = v.filter(g => g.kind === 'stream' && g.cat !== 'offline' && g.flow > 0), out = [], T = S.t ?? Date.now(), list = () => openSheet('list');
   if (st.length) { const gpm = st.reduce((a, g) => a + g.flow, 0) * 448.83, pools = gpm / 660000, top = st.reduce((a, g) => g.flow > a.flow ? g : a);
-    out.push(`${gpm >= 1e6 ? (gpm / 1e6).toFixed(1) + ' million' : Math.round(gpm).toLocaleString()} gallons a minute passing ${st.length} gauges in view`);
-    out.push(`That is ${pools >= 10 ? Math.round(pools).toLocaleString() : pools.toFixed(1)} Olympic pools every minute`);
-    out.push(`Biggest flow: ${streamTitle(top.name)}, ${fmtFlow(top.flow)} cubic feet a second`); }
-  if (S.t == null) { let best = null, br = .05; for (const g of st) { const h = S.hist[g.lid]; if (!h || h.length < 2) continue; const a = h[h.length - 1]; let ref = null; for (const p of h) if (a[0] - p[0] >= 30) ref = p; if (!ref) continue; const rate = (a[1] - ref[1]) / ((a[0] - ref[0]) / 60); if (rate > br) { br = rate; best = g; } } if (best) out.push(`Rising fastest: ${streamTitle(best.name)}, up ${br.toFixed(2)} feet an hour`); }
-  const rs = v.filter(g => g.kind === 'res' && g.flow > 0 && g.cat !== 'offline'); if (rs.length) { out.push(`${Math.round(rs.reduce((a, g) => a + g.flow, 0)).toLocaleString()} acre-feet stored in ${rs.length} reservoirs in view`); const full = rs.filter(g => g.cap).sort((a, b) => b.flow / b.cap - a.flow / a.cap)[0]; if (full) out.push(`Fullest reservoir: ${shortName(full.name)} at ${Math.round(full.flow / full.cap * 100)}%`); }
+    out.push([`${gpm >= 1e6 ? (gpm / 1e6).toFixed(1) + ' million' : Math.round(gpm).toLocaleString()} gallons a minute passing ${st.length} gauges in view`, list]);
+    out.push([`That is ${pools >= 10 ? Math.round(pools).toLocaleString() : pools.toFixed(1)} Olympic pools every minute`, list]);
+    out.push([`Biggest flow: ${streamTitle(top.name)}, ${fmtFlow(top.flow)} cubic feet a second`, () => openGauge(top.lid, true)]); }
+  if (S.t == null) { let best = null, br = .05; for (const g of st) { const h = S.hist[g.lid]; if (!h || h.length < 2) continue; const a = h[h.length - 1]; let ref = null; for (const p of h) if (a[0] - p[0] >= 30) ref = p; if (!ref) continue; const rate = (a[1] - ref[1]) / ((a[0] - ref[0]) / 60); if (rate > br) { br = rate; best = g; } } if (best) out.push([`Rising fastest: ${streamTitle(best.name)}, up ${br.toFixed(2)} feet an hour`, () => openGauge(best.lid, true)]); }
+  const rs = v.filter(g => g.kind === 'res' && g.flow > 0 && g.cat !== 'offline'); if (rs.length) { out.push([`${Math.round(rs.reduce((a, g) => a + g.flow, 0)).toLocaleString()} acre-feet stored in ${rs.length} reservoirs in view`, list]); const full = rs.filter(g => g.cap).sort((a, b) => b.flow / b.cap - a.flow / a.cap)[0]; if (full) out.push([`Fullest reservoir: ${shortName(full.name)} at ${Math.round(full.flow / full.cap * 100)}%`, () => openGauge(full.lid, true)]); }
   const c = map.getCenter(), ts = tidesInView().sort((a, b) => (a.lon - c.lng) ** 2 + (a.lat - c.lat) ** 2 - (b.lon - c.lng) ** 2 - (b.lat - c.lat) ** 2)[0];
-  if (ts) { const cur = tideAt(ts, T), p0 = at(ts.pred, T), p1 = at(ts.pred, T + 20 * 60e3); if (cur) out.push(`Tide at ${ts.name}: ${cur.v.toFixed(1)} feet${p0 != null && p1 != null ? (p1 > p0 ? ' and rising' : ' and falling') : ''}`); }
-  const fl = st.filter(g => g.fcat && CAT[g.fcat].sev >= 2).length; if (fl) out.push(`${fl} ${fl === 1 ? 'gauge is' : 'gauges are'} forecast to reach flood stage`);
-  S.facts = out; const el = $('#fact'); if (el && !el.textContent && out.length) el.textContent = out[0];
+  if (ts) { const cur = tideAt(ts, T), p0 = at(ts.pred, T), p1 = at(ts.pred, T + 20 * 60e3); if (cur) out.push([`Tide at ${ts.name}: ${cur.v.toFixed(1)} feet${p0 != null && p1 != null ? (p1 > p0 ? ' and rising' : ' and falling') : ''}`, () => openTide(ts.id, true)]); }
+  if (S.rainHere?.d7 != null) out.push([`Rain at the center of this view: ${inches(S.rainHere.d7)} in the past 7 days`, () => pickRain('p7d')]);
+  const fl = st.filter(g => g.fcat && CAT[g.fcat].sev >= 2).length; if (fl) out.push([`${fl} ${fl === 1 ? 'gauge is' : 'gauges are'} forecast to reach flood stage`, list]);
+  S.facts = out; const el = $('#fact'); if (el && !el.textContent && out.length) { factI = 0; el.textContent = out[0][0] + ' ›'; }
 }
-setInterval(() => { const el = $('#fact'), f = S.facts || []; if (!el || !f.length) return; factI = (factI + 1) % f.length; el.style.opacity = 0; setTimeout(() => { el.textContent = f[factI]; el.style.opacity = .9; }, 450); }, 5500);
+setInterval(() => { const el = $('#fact'), f = S.facts || []; if (!el || !f.length || el.matches(':hover')) return; factI = (factI + 1) % f.length; el.style.opacity = 0; setTimeout(() => { el.textContent = f[factI][0] + ' ›'; el.style.opacity = .9; }, 450); }, 5500);
+$('#fact').addEventListener('click', e => { e.stopPropagation(); const f = (S.facts || [])[factI % Math.max(1, (S.facts || []).length)]; f && f[1] && f[1](); });
 
 /* ================= list ================= */
 const score = g => Math.max(CAT[g.cat].sev, g.fcat ? CAT[g.fcat].sev - .5 : -1) * 1e9 + (g.flow || 0);
@@ -835,9 +854,14 @@ async function openTide(id, fly){
   if (fly) map.easeTo({center:[s.lon, s.lat], zoom:Math.max(map.getZoom(), 10.5), duration:900, padding:sheetPadding()});
   $('#g-body').innerHTML = `<div id="g-hero">${tideHero()}</div><div class="ctl"><span></span><div class="seg" id="seg-r"><button data-r="2">2 days</button><button data-r="7">7 days</button></div></div><div id="chart"><div id="tip"></div></div><div class="key"><span><svg width="22" height="4"><line x1="0" y1="2" x2="22" y2="2" stroke="#3b9eff" stroke-width="2"/></svg>Observed</span><span><svg width="22" height="4"><line x1="0" y1="2" x2="22" y2="2" stroke="#8fa5b3" stroke-width="2" stroke-dasharray="4 3"/></svg>Predicted tide</span></div><h3>Next highs and lows</h3><div class="hl" id="hilo"><span>Loading</span></div><div class="links"><a href="https://tidesandcurrents.noaa.gov/stationhome.html?id=${encodeURIComponent(id)}" target="_blank" rel="noopener">NOAA station page</a></div>`;
   syncSeg(); renderChart();
-  try { const d = await getJSON(`${COOPS}&product=predictions&interval=hilo&station=${id}&begin_date=${ymd(Date.now())}&range=72`); if (S.sel !== 'tide:' + id) return;
-    const rows = (d.predictions || []).map(p => ({t:tparse(p.t), v:parseFloat(p.v), type:p.type})).filter(p => p.t > Date.now()).slice(0, 6);
+  try { const d = await getJSON(`${COOPS}&product=predictions&interval=hilo&station=${id}&begin_date=${ymd(Date.now() - 183 * 864e5)}&end_date=${ymd(Date.now() + 183 * 864e5)}`); if (S.sel !== 'tide:' + id) return;
+    const all = (d.predictions || []).map(p => ({t:tparse(p.t), v:parseFloat(p.v), type:p.type})).filter(p => isFinite(p.t) && isFinite(p.v)), now = Date.now(), rows = all.filter(p => p.t > now).slice(0, 6);
+    const highs = all.filter(p => p.type === 'H').map(p => p.v).sort((a, b) => a - b); let king = '';
+    if (highs.length > 100) { const kv = highs[Math.floor(highs.length * .95)]; s.king = kv; S.detail.king = kv; const nh = all.find(p => p.type === 'H' && p.t > now), pct = nh ? Math.round(highs.filter(h => h <= nh.v).length / highs.length * 100) : null;
+      const dates = [...new Set(all.filter(p => p.type === 'H' && p.t > now && p.v >= kv).map(p => new Date(p.t).toLocaleDateString([], {month:'short', day:'numeric'})))].slice(0, 5);
+      king = `<div class="fc" style="border-left-color:var(--time);margin-bottom:12px">${nh ? `Next high tide: <b>${nh.v.toFixed(1)} ft</b>, ${esc(fmtT(nh.t))}. Higher than <b>${pct}%</b> of this year's high tides.${nh.v >= kv ? '<br><span class="tag" style="margin-top:6px"><i style="background:var(--time)"></i>King tide</span>' : ''}` : ''}<div class="sub" style="margin-top:6px">King tides here start at ${kv.toFixed(1)} ft, the top 5% of the year's highs.${dates.length ? ' Coming up: ' + dates.join(', ') + '.' : ''}</div></div>`; renderChart(); render(); }
     $('#hilo').innerHTML = rows.map(p => `<span>${p.type === 'H' ? 'High' : 'Low'}</span><span>${esc(fmtT(p.t))}</span><span>${p.v.toFixed(1)} ft</span>`).join('') || '<span>No predictions returned</span>';
+    if (king) $('#hilo').insertAdjacentHTML('beforebegin', king);
   } catch { const el = $('#hilo'); if (el) el.innerHTML = '<span>Unavailable right now</span>'; }
 }
 function tideHero(){
@@ -852,7 +876,7 @@ let chartCtx = null;
 function renderChart(){
   const D = S.detail; if (!D || !$('#chart')) return; const now = Date.now(), t0 = now - S.range * 864e5;
   if (D.type === 'tide') { const s = D.s, t1 = now + Math.min(S.range, 3) * 864e5;
-    return drawChart({lines:[{pts:s.pred.filter(p => p[0] >= t0 && p[0] <= t1), color:'#8fa5b3', dash:'4 3', name:'predicted'}, {pts:thin(s.obs.filter(p => p[0] >= t0), 420), color:'#3b9eff', name:'observed'}], th:[], unit:'ft', fmt:v => v.toFixed(2), t0, t1, zero:false, label:`${s.name} tide`}); }
+    return drawChart({lines:[{pts:s.pred.filter(p => p[0] >= t0 && p[0] <= t1), color:'#8fa5b3', dash:'4 3', name:'predicted'}, {pts:thin(s.obs.filter(p => p[0] >= t0), 420), color:'#3b9eff', name:'observed'}], th:D.king ? [{v:+D.king.toFixed(1), color:'#ffd166', label:'King tide'}] : [], unit:'ft', fmt:v => v.toFixed(2), t0, t1, zero:false, label:`${s.name} tide`}); }
   const {meta, obs, fc, kind} = D, m = S.measure, res = kind === 'res', O = thin(obs[m].filter(p => p[0] >= t0), 420), F = fc[m].filter(p => p[0] >= t0);
   const t1 = Math.max(now + HOUR, F.length ? F[F.length - 1][0] : 0, O.length ? O[O.length - 1][0] : 0);
   drawChart({lines:[{pts:O, color:'#3b9eff', name:'observed'}, {pts:O.length && F.length ? [O[O.length - 1]].concat(F.filter(p => p[0] > O[O.length - 1][0])) : F, color:'#3b9eff', dash:'5 4', name:'forecast'}], th:res ? [] : thresholds(meta, m), unit:m === 'stage' ? 'ft' : res ? 'AF' : 'cfs', fmt:m === 'stage' ? (res ? v => v.toFixed(1) : fmtStage) : fmtFlow, t0, t1, zero:m === 'flow' && !res, label:`${meta.name || ''} ${m}`});
@@ -1006,7 +1030,11 @@ async function traceShed(lid, comid){
   const [b, u, d] = await Promise.allSettled([getJSON(`${NLDI}${encodeURIComponent(comid)}/basin?f=json`), getJSON(`${NLDI}${encodeURIComponent(comid)}/navigation/UT/flowlines?f=json&distance=200`), getJSON(`${NLDI}${encodeURIComponent(comid)}/navigation/DM/flowlines?f=json&distance=400`)]);
   if (S.sel !== lid || !S.shed) return; const ok = r => r.status === 'fulfilled' && r.value?.features?.length;
   if (ok(b)) map.getSource('shedB').setData(b.value); if (ok(u)) map.getSource('shedU').setData(u.value); if (ok(d)) { map.getSource('shedD').setData(d.value); S.hasShed = true; }
-  note(ok(b) || ok(u) || ok(d) ? `Watershed highlighted${ok(u) ? ': ' + u.value.features.length.toLocaleString() + ' upstream stream segments feed this gauge' : ''}. The gold line follows the water downstream.` : 'No watershed trace is available for this gauge.');
+  let base = ok(b) || ok(u) || ok(d) ? `Watershed highlighted${ok(u) ? ': ' + u.value.features.length.toLocaleString() + ' upstream stream segments feed this gauge' : ''}. The gold line follows the water downstream.` : 'No watershed trace is available for this gauge.'; note(base);
+  if (ok(b)) { let area = 0, w = 180, e = -180, so = 90, n = -90; const ring = r => { let a = 0; const k = Math.cos(r[0][1] * Math.PI / 180) * 69.17; for (let i = 0; i < r.length - 1; i++) { a += r[i][0] * k * r[i + 1][1] * 69 - r[i + 1][0] * k * r[i][1] * 69; w = Math.min(w, r[i][0]); e = Math.max(e, r[i][0]); so = Math.min(so, r[i][1]); n = Math.max(n, r[i][1]); } return Math.abs(a) / 2; };
+    for (const f of b.value.features) { const g = f.geometry; for (const poly of g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates]) area += ring(poly[0]); }
+    base = `This gauge drains about ${area >= 10 ? Math.round(area).toLocaleString() : area.toFixed(1)} square miles. ` + base; note(base);
+    const r = await rainAt((w + e) / 2, (so + n) / 2); if (S.sel === lid && rainText(r)) note(base + ` Rain at the middle of the watershed: ${rainText(r)}.`); }
 }
 
 /* ================= share a moment ================= */
